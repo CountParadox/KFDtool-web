@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Load P25 encryption keys into a radio from your browser, using a KFDtool or Arduino-based KFD adapter.">
+<title>KFDtool Web</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header>
+  <h1>KFDtool Web</h1>
+  <p id="connection" role="status"><span class="dot"></span><span id="connection-text">No adapter connected</span></p>
+  <button id="connect" class="primary">Connect adapter</button>
+</header>
+
+<p id="demo-banner" class="banner" hidden>Simulated radio. Nothing here reaches real hardware. <a href="./">Use a real adapter</a></p>
+<p id="unsupported" class="banner" hidden>This browser can't connect to USB adapters. Use Chrome or Edge on a computer. You can still open and edit key containers here.</p>
+<noscript><p class="banner">This page needs JavaScript.</p></noscript>
+
+<main>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-keys" aria-controls="panel-keys" aria-selected="true">Keys</button>
+    <button role="tab" id="tab-radio" aria-controls="panel-radio" aria-selected="false" tabindex="-1">Radio</button>
+    <button role="tab" id="tab-adapter" aria-controls="panel-adapter" aria-selected="false" tabindex="-1">Adapter</button>
+  </nav>
+
+  <p id="message" role="status" aria-live="polite" hidden></p>
+
+  <section id="panel-keys" role="tabpanel" aria-labelledby="tab-keys">
+    <div class="toolbar">
+      <button id="open">Open container</button>
+      <button id="add">Add key</button>
+      <button id="save" disabled>Save container</button>
+      <button id="close" disabled>Close</button>
+      <span id="file-name"></span>
+      <input type="file" id="file" accept=".ekc" hidden>
+    </div>
+    <div id="keys-empty" class="empty">
+      <h2>No keys yet</h2>
+      <p>Open a KFDtool key container (.ekc), or add a key by hand. Keys stay in this browser tab and are never uploaded.</p>
+    </div>
+    <div id="keys-list" hidden>
+      <div class="scroll">
+        <table>
+          <thead><tr>
+            <th><input type="checkbox" id="select-all" aria-label="Select all keys"></th>
+            <th>Name</th><th>SLN/CKR</th><th>Key ID</th><th>Algorithm</th><th>Keyset</th><th>Type</th><th><span class="hidden-text">Actions</span></th>
+          </tr></thead>
+          <tbody id="key-rows"></tbody>
+        </table>
+      </div>
+      <div class="toolbar">
+        <button id="load" class="primary" data-needs-adapter disabled>Load selected keys</button>
+        <label id="group-label" hidden>Select group <select id="group"></select></label>
+        <label id="kek-label" hidden>Encrypt with <select id="kek"></select></label>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-radio" role="tabpanel" aria-labelledby="tab-radio" hidden>
+    <div class="toolbar">
+      <button id="detect" data-needs-adapter disabled>Check radio connection</button>
+      <button id="view" data-needs-adapter disabled>View keys in radio</button>
+      <button id="erase-all" class="danger" data-needs-adapter disabled>Erase all keys</button>
+    </div>
+    <p class="hint">Radios report which keys they hold, but never the key values.</p>
+    <div class="scroll" id="radio-list" hidden>
+      <table>
+        <thead><tr><th>SLN/CKR</th><th>Key ID</th><th>Algorithm</th><th>Keyset</th><th><span class="hidden-text">Actions</span></th></tr></thead>
+        <tbody id="radio-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="panel-adapter" role="tabpanel" aria-labelledby="tab-adapter" hidden>
+    <div class="toolbar">
+      <label>Adapter type
+        <select id="adapter-type">
+          <option value="auto">Detect automatically</option>
+          <option value="avr">KFDshield, KFDmicro, KFDnano, KFDpico, Arduino</option>
+          <option value="kfdtool">Original KFDtool (KFD100)</option>
+        </select>
+      </label>
+      <button id="self-test" data-needs-adapter disabled>Run self-test</button>
+    </div>
+    <dl id="adapter-info" hidden></dl>
+    <h2>Getting connected</h2>
+    <ol>
+      <li>Plug the adapter into USB. It must already have KFDtool firmware on it.</li>
+      <li>Close the desktop KFDtool app if it's open. Only one program can use the adapter.</li>
+      <li>Choose <b>Connect adapter</b> and pick its serial port.</li>
+      <li>Connect the radio, turn it on, then use <b>Check radio connection</b> on the Radio tab.</li>
+    </ol>
+    <p>Unplug the radio before running the self-test. Homemade adapters without a sense circuit can report "Sense shorted to ground", which is expected.</p>
+    <p id="demo-link">No adapter? <a href="?demo">Try it with a simulated radio</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Your keys and passwords are handled only by this browser. The page is blocked from sending data anywhere, and nothing is stored unless you save a container.</p>
+  <p>Unofficial web version of <a href="https://github.com/omahacommsys/KFDtool" rel="noopener">KFDtool</a>, under the <a href="LICENSE.txt">MIT license</a>. <a href="https://github.com/CountParadox/KFDtool-web" rel="noopener">Source code</a>. Only load keys into radios you're authorized to use.</p>
+</footer>
+
+<dialog id="key-dialog" aria-labelledby="key-title">
+  <form novalidate>
+    <h2 id="key-title">Add key</h2>
+    <label>Name <input id="k-name" autocomplete="off" maxlength="100"></label>
+    <div class="columns">
+      <label>SLN/CKR <input id="k-sln" autocomplete="off" inputmode="text"></label>
+      <label>Key ID <input id="k-id" autocomplete="off" inputmode="text"></label>
+      <label>Algorithm <select id="k-alg"></select></label>
+      <label>Key type
+        <select id="k-type"><option value="auto">Automatic</option><option value="tek">TEK (traffic)</option><option value="kek">KEK (key encryption)</option></select>
+      </label>
+      <label>Keyset
+        <select id="k-active"><option value="yes">Active keyset</option><option value="no">Specific keyset</option></select>
+      </label>
+      <label id="k-keyset-label">Keyset number <input id="k-keyset" autocomplete="off"></label>
+    </div>
+    <p class="hint">Type numbers in decimal, or in hex starting with 0x.</p>
+    <label for="k-key">Key (hex)</label>
+    <div class="inline">
+      <input id="k-key" type="password" autocomplete="off" spellcheck="false">
+      <button type="button" id="k-show" aria-pressed="false">Show</button>
+      <button type="button" id="k-generate">Generate</button>
+    </div>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary">Save key</button></div>
+  </form>
+</dialog>
+
+<dialog id="password-dialog" aria-labelledby="password-title">
+  <form novalidate>
+    <h2 id="password-title"></h2>
+    <p id="password-text"></p>
+    <label>Password <input id="password" type="password" autocomplete="off"></label>
+    <label id="password-again-label">Password again <input id="password-again" type="password" autocomplete="off"></label>
+    <p class="error" role="alert" hidden></p>
+    <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary" id="password-ok"></button></div>
+  </form>
+</dialog>
+
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <form novalidate>
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="actions"><button type="button" data-cancel>Cancel</button><button id="confirm-ok"></button></div>
+  </form>
+</dialog>
+</body>
+</html>
