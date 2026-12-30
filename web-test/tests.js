@@ -9,7 +9,8 @@ import { ThreeWire } from '../web-source/src/core/threewire.js';
 import { Adapter } from '../web-source/src/core/adapter.js';
 import { Rekey } from '../web-source/src/core/rekey.js';
 import { fromHex, toHex } from '../web-source/src/core/bytes.js';
-import { Shield } from './shield.js';
+import { parseHex } from '../web-source/src/core/intelhex.js';
+import { BootBoard, Shield } from './shield.js';
 
 const v = await (await fetch('vectors.json')).json();
 const log = document.querySelector('#log');
@@ -157,7 +158,8 @@ const w = frame.contentWindow;
 const d = frame.contentDocument;
 d.addEventListener('securitypolicyviolation', (e) => blocked.push(e.violatedDirective));
 const shield = new Shield();
-Object.defineProperty(w.navigator, 'serial', { value: { requestPort: async () => shield.port() } });
+let ports = []; // picked in turn; the shield once there are none left
+Object.defineProperty(w.navigator, 'serial', { value: { requestPort: async () => ports.shift() || shield.port() } });
 const until = async (check, what) => {
   for (let i = 0; i < 160; i++) { const got = check(); if (got) return got; await pause(50); }
   throw new Error(`waited for ${what}; page shows: ${d.querySelector('#screen').innerText.slice(-250)}`);
@@ -204,6 +206,44 @@ await test('page: opens a desktop container and loads its group', async () => {
   shield.radio.keys.clear();
   await press('Load 2 keys'); await says('accepted 2 keys');
   same(toHex(shield.radio.keys.get('2/9').key), v.adp);
+});
+const included = async (id) => parseHex(await (await fetch(`../web-source/src/firmware/${id}.hex`)).text(), 32768);
+const pick = (select, value) => { select.value = value; select.dispatchEvent(new w.Event('change')); };
+await test('page: writes the included firmware to an Uno, then connects again', async () => {
+  const board = new BootBoard();
+  ports = [board];
+  go('Put firmware on an Arduino');
+  await press('Write firmware'); await dialog('Pick the port'); await says('The firmware is on the board');
+  const image = await included('uno');
+  same(toHex(board.flash.slice(0, image.length)), toHex(image));
+  button(d.querySelector('#shield-slot'), 'Connect').click();
+  await until(() => d.querySelector('#shield-slot').textContent.includes('Firmware 1.8.8'), 'connection');
+});
+await test('page: restarts a Leonardo and writes to its new port', async () => {
+  const running = new BootBoard({ productId: 0x8036 });
+  const board = new BootBoard({ avr109: true, productId: 0x0036 });
+  ports = [running, board];
+  go('Help'); go('Put firmware on an Arduino');
+  pick(d.querySelector('#screen select'), 'leonardo');
+  await press('Write firmware'); await dialog('Pick the port');
+  await until(() => d.querySelector('dialog')?.textContent.includes('Pick the port again'), 'the second question');
+  await dialog('Pick the port'); await says('The firmware is on the board');
+  same([running.opened, board.opened], [[1200], [57600]]);
+  const image = await included('leonardo');
+  same(toHex(board.flash.slice(0, image.length)), toHex(image));
+});
+await test('page: refuses the wrong board, and a bad file', async () => {
+  const board = new BootBoard({ avr109: true, productId: 0x0036 });
+  board.caterina = function other() { if (this.input[0] === 0x73) { this.input = []; return this.say(1, 2, 3); } return BootBoard.prototype.caterina.call(this); };
+  ports = [board];
+  await press('Write firmware'); await dialog('Pick the port'); await says('Nothing was written');
+  same(board.flash.every((b) => b === 0xff), true);
+  pick(d.querySelectorAll('#screen select')[1], 'own');
+  await press('Write firmware'); await says('Choose a .hex file');
+  const files = new w.DataTransfer();
+  files.items.add(new w.File(['not a program'], 'x.hex'));
+  d.querySelector('#screen input[type=file]').files = files.files;
+  await press('Write firmware'); await says("isn't a valid .hex file");
 });
 await test('page: its log never shows a key', async () => {
   go('Log');

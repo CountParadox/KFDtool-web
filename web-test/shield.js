@@ -58,3 +58,52 @@ export class Shield {
     };
   }
 }
+
+/** A board waiting in its bootloader: STK500 v1 (Uno), or AVR109 (Leonardo). */
+export class BootBoard {
+  constructor({ avr109 = false, productId = 0x0043 } = {}) {
+    Object.assign(this, { avr109, productId });
+    this.flash = new Uint8Array(32768).fill(0xff);
+    this.opened = [];
+    this.input = [];
+    this.at = 0;
+  }
+
+  getInfo() { return { usbVendorId: 0x2341, usbProductId: this.productId }; }
+  async open({ baudRate }) {
+    this.opened.push(baudRate);
+    this.readable = new ReadableStream({ start: (c) => { this.out = c; } });
+    this.writable = new WritableStream({ write: (b) => { this.input.push(...b); while (this.avr109 ? this.caterina() : this.stk500()); } });
+  }
+  async setSignals() { this.input = []; }
+  async close() { if (this.readable.locked || this.writable.locked) throw new Error('still in use'); }
+  say(...bytes) { this.out.enqueue(Uint8Array.from(bytes)); return true; }
+  store(data) { this.flash.set(data, this.at); }
+
+  stk500() {
+    const p = this.input;
+    const length = { 0x55: 4, 0x64: 5 + p[1] * 256 + p[2], 0x74: 5 }[p[0]] || 2;
+    if (!p.length || !(p.length >= length)) return false;
+    const c = p.splice(0, length);
+    if (c[length - 1] !== 0x20) throw new Error('bootloader: out of step');
+    if (c[0] === 0x55) this.at = (c[1] + c[2] * 256) * 2;
+    if (c[0] === 0x64) this.store(c.slice(4, -1));
+    if (c[0] === 0x75) return this.say(0x14, 0x1e, 0x95, 0x0f, 0x10);
+    if (c[0] === 0x74) return this.say(0x14, ...this.flash.slice(this.at, this.at + c[1] * 256 + c[2]), 0x10);
+    return this.say(0x14, 0x10);
+  }
+
+  caterina() {
+    const p = this.input;
+    const letter = String.fromCharCode(p[0]);
+    const length = { A: 3, g: 4, B: 4 + p[1] * 256 + p[2] }[letter] || 1;
+    if (!p.length || !(p.length >= length)) return false;
+    const c = p.splice(0, length);
+    if (letter === 'S') return this.say(...Array.from('CATERIN', (x) => x.charCodeAt(0)));
+    if (letter === 's') return this.say(0x87, 0x95, 0x1e);
+    if (letter === 'A') this.at = (c[1] * 256 + c[2]) * 2;
+    if (letter === 'B') this.store(c.slice(4));
+    if (letter === 'g') return this.say(...this.flash.slice(this.at, this.at + c[1] * 256 + c[2]));
+    return this.say(0x0d);
+  }
+}

@@ -11,8 +11,9 @@ README lists what it covers, how it was tested, and where it differs from the Wi
 
 ## Requirements
 
-Chrome or Edge on a computer, and an adapter that already has KFD-AVR firmware. The
-original KFD100 adapter is not supported.
+Chrome or Edge on a computer, and an adapter built on an Arduino Uno, Nano, Mega 2560,
+Leonardo or Micro. The page can put the KFD-AVR firmware on it. The original KFD100
+adapter is not supported.
 
 ## Security
 
@@ -25,7 +26,8 @@ from your own disk.
 
 ## Development
 
-`web/index.html` is `dist/KFDtool in the browser.html` from building `web-source/`. Its
+`web/index.html` is the page that the "build web" workflow makes from `web-source/` and
+`fw/`: download `web` from a finished run, under Actions. Its
 security policy holds hashes of its script and style, so don't edit it by hand.
 
 `web-test/` compares the code with results from the Windows app and clicks through the page:
