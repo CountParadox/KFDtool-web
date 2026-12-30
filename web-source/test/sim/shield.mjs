@@ -78,7 +78,7 @@ export class SimShield {
    * @param {import('./radio.mjs').SimRadio|null} radio
    * @param {{hexFile?:URL, speed?:number}} options `speed` limits it to so many times real time
    */
-  constructor(radio, { hexFile = new URL('kfd-avr-uno.hex', import.meta.url), speed = 20 } = {}) {
+  constructor(radio, { hexFile = new URL('../../src/firmware/uno.hex', import.meta.url), speed = 20 } = {}) {
     this.program = loadHex(hexFile);
     this.eeprom = new EEPROMMemoryBackend(1024);
     this.radio = radio;

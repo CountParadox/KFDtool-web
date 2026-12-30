@@ -5,6 +5,7 @@ import { algorithmName, fixDesParity, generateKey } from '../core/validate.js';
 import { runEmulator } from '../core/emulator.js';
 import { ask, confirmBox, field, h, numberPair, secretBox, table } from './dom.js';
 import { keyFields, resolveType, slotFields, toLoad } from './keyform.js';
+import { firmwareScreen } from './firmware.js';
 import { log, logLines, onLog, state, withShield } from './state.js';
 import { changePassword, closeFile, createFile, markDirty, openFile, saveFile } from './files.js';
 
@@ -420,8 +421,8 @@ function about() {
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noreferrer noopener' }, text);
   return [...heading('Help'),
     h('h3', {}, 'First time'),
-    h('ol', {}, h('li', {}, 'Put the kfd-avr firmware on the Uno with the Arduino IDE, then close the IDE.'),
-      h('li', {}, 'Plug in the Uno, press Connect and pick its port. The Uno restarts, so give it a few seconds.'),
+    h('ol', {}, h('li', {}, 'If the Arduino has no KFD-AVR firmware yet, use "Put firmware on an Arduino".'),
+      h('li', {}, 'Plug in the Arduino, press Connect and pick its port. It restarts, so give it a few seconds.'),
       h('li', {}, 'With no radio attached, run Self test under "Check shield and radio".'),
       h('li', {}, 'Attach the radio with its keyload adapter, switch it on and press Detect radio.'),
       h('li', {}, 'Load a key, then look at "Keys in the radio" to see it there.')),
@@ -448,6 +449,7 @@ export const SCREENS = [
   { group: 'Erase', id: 'erase', title: 'Erase a key', build: eraseKey },
   { group: 'Erase', id: 'erase-all', title: 'Erase all keys', build: eraseAll },
   { group: 'Tools', id: 'check', title: 'Check shield and radio', build: checkShield },
+  { group: 'Tools', id: 'firmware', title: 'Put firmware on an Arduino', build: () => firmwareScreen(outcome) },
   { group: 'Tools', id: 'file', title: 'Edit key file', build: editFile, usesFile: true },
   { group: 'Tools', id: 'emulator', title: 'Act as a radio', build: actAsRadio },
   { group: 'Tools', id: 'parity', title: 'Fix DES parity', build: desParity },

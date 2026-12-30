@@ -1,0 +1,55 @@
+name: build web
+
+# Compiles the firmware for every supported Arduino, tests flashing it on simulated
+# boards, and builds the web page with it inside. Download the result from the run's page.
+on:
+  push:
+    branches: ['**', '!gh-pages']
+    paths: ['fw/**', 'web-source/**', '.github/workflows/build-web.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - uses: arduino/setup-arduino-cli@v2
+      with:
+        version: 1.6.1
+
+    - name: Compile the firmware
+      run: |
+        arduino-cli core update-index
+        arduino-cli core install arduino:avr@1.8.6
+        mkdir -p web-source/src/firmware
+        for board in uno nano mega leonardo micro; do
+          arduino-cli compile --fqbn "arduino:avr:$board" --output-dir "$RUNNER_TEMP/$board" fw/ino/kfd-avr
+          cp "$RUNNER_TEMP/$board/kfd-avr.ino.hex" "web-source/src/firmware/$board.hex"
+        done
+        sha256sum web-source/src/firmware/*.hex
+
+    - name: Test flashing
+      working-directory: web-source
+      run: |
+        npm ci
+        node test/flash.mjs "$HOME/.arduino15/packages/arduino/hardware/avr/1.8.6"
+
+    - name: Build the page
+      working-directory: web-source
+      run: |
+        npm run build
+        sha256sum dist/*.html
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: web
+        path: |
+          web-source/src/firmware/*.hex
+          web-source/dist/*.html

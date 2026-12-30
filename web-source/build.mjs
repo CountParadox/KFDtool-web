@@ -4,12 +4,15 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
-const licence = read('LICENSE.txt').trim();
+const licence = read('LICENSE.txt').replace(/\r\n/g, '\n').trim();
+const versions = read('../fw/ino/kfd-avr/Versions.h');
+const firmware = ['MAJOR', 'MINOR', 'PATCH'].map((part) => Number(versions.match(new RegExp(`VER_FW_${part} (0x[0-9A-F]+)`, 'i'))[1])).join('.');
 const target = 'chrome89'; // the first version with Web Serial
 
 const bundle = async (entry) => (await build({
   entryPoints: [new URL(entry, import.meta.url).pathname], bundle: true, write: false, format: 'iife',
-  target, charset: 'utf8', legalComments: 'none', define: { __LICENCE__: JSON.stringify(licence) },
+  target, charset: 'utf8', legalComments: 'none', loader: { '.hex': 'text' },
+  define: { __LICENCE__: JSON.stringify(licence), __FIRMWARE_VERSION__: JSON.stringify(firmware) },
 })).outputFiles[0].text.trim();
 
 const script = await bundle('src/ui/main.js');

@@ -80,7 +80,7 @@ export async function waitForShield(adapter, { totalMs = 8000, tryMs = 500 } = {
       if (error.name !== 'TimeoutError' && !/^The shield (sent|reported)/.test(error.message)) throw error;
       await pause(50);
       if (Date.now() >= end) {
-        throw new Error("The port opened, but nothing on it answered like a KFDshield. Check that you picked the Uno's port and that the Uno has the kfd-avr firmware on it.");
+        throw new Error("The port opened, but nothing on it answered like a KFDshield. Check that you picked the right port. If the Arduino has no KFD-AVR firmware yet, use \"Put firmware on an Arduino\".");
       }
     }
   }
