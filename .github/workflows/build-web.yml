@@ -30,7 +30,7 @@ jobs:
         arduino-cli core install arduino:avr@1.8.6
         mkdir -p web-source/src/firmware
         printf '%s\n' uno nano mega leonardo micro | xargs -P 3 -I BOARD sh -c '
-          arduino-cli compile --fqbn arduino:avr:BOARD --output-dir "$RUNNER_TEMP/BOARD" fw/ino/kfd-avr &&
+          arduino-cli compile --fqbn arduino:avr:BOARD --build-path "$RUNNER_TEMP/build-BOARD" --output-dir "$RUNNER_TEMP/BOARD" fw/ino/kfd-avr &&
           cp "$RUNNER_TEMP/BOARD/kfd-avr.ino.hex" web-source/src/firmware/BOARD.hex'
         sha256sum web-source/src/firmware/*.hex
 
