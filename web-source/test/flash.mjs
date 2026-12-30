@@ -1,7 +1,7 @@
 // Flashes every board's firmware. The Uno, Nano and Mega are simulated chips running the real
 // bootloaders from the Arduino AVR core; the Leonardo and Micro's USB can't be simulated, so
 // a stand-in written from Caterina's source answers for them.
-// Usage: node test/flash.mjs PATH_TO_ARDUINO_AVR_CORE
+// Usage: node test/flash.mjs PATH_TO_ARDUINO_AVR_CORE [PART/PARTS], e.g. 0/4 for a quarter of them
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { AVRTimer, AVRUSART, CPU, avrInstruction, timer0Config, timer1Config, usart0Config } from 'avr8js';
@@ -71,6 +71,7 @@ class Chip extends Port {
     this.usart = new AVRUSART(this.cpu, usart0Config, MHZ * 1e6);
     this.usart.onByteTransmit = (b) => { if (this.baudRate === this.bootBaud) this.reply(b); else if (this.out) this.noise(); };
     this.queue = [];
+    this.fifo = []; // the chip's receive buffer, which avr8js leaves out
     this.next = 0;
     this.buffer = new Map();
   }
@@ -86,10 +87,15 @@ class Chip extends Port {
     if (this.program[cpu.pc] === 0x95e8) this.storeProgramMemory();
     avrInstruction(cpu);
     cpu.tick();
-    if (this.queue.length && this.usart.rxEnable && !this.usart.rxBusy && cpu.cycles >= this.next) {
-      this.usart.writeByte(this.queue.shift());
+    if (this.queue.length && cpu.cycles >= this.next) {
+      const b = this.queue.shift();
       this.next = cpu.cycles + (MHZ * 1e7) / this.bootBaud;
+      if (this.usart.rxEnable) {
+        if (this.fifo.length === 3) this.fifo.pop(); // two are held, and a third waits until the next one replaces it
+        this.fifo.push(b);
+      }
     }
+    if (this.fifo.length && !(cpu.data[0xc0] & 0x80)) this.usart.writeByte(this.fifo.shift(), true);
   }
   /** SPM, which avr8js leaves out: fills the page buffer, erases a page or writes one. */
   storeProgramMemory() {
@@ -204,8 +210,10 @@ async function write(id, chip) {
   assert.deepEqual([...stages], ['Starting the bootloader', 'Writing', 'Checking']);
 }
 
+const [part, parts] = (process.argv[3] || '0/1').split('/').map(Number);
 let failed = 0;
-for (const [name, job] of Object.entries(JOBS)) {
+for (const [i, [name, job]] of Object.entries(JOBS).entries()) {
+  if (i % parts !== part) continue;
   const began = Date.now();
   let timer;
   try {

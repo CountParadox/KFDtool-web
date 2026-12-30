@@ -117,12 +117,14 @@ class Stk500v1 {
   }
 
   async start() {
-    await this.port.restart();
-    for (let i = 0; i < 8; i++) {
-      this.port.clear();
+    // Optiboot blinks for 0.4 s before it listens, and the chip holds only two bytes
+    // meanwhile. More than one greeting in that time would put it out of step for good, so
+    // this sends one and waits, and restarts the board before another try.
+    for (let i = 0; i < 4; i++) {
+      await this.port.restart();
       await this.port.write([0x30, 0x20]);
       try {
-        const reply = await this.port.read(2, 250);
+        const reply = await this.port.read(2, 800);
         if (reply[0] === 0x14 && reply[1] === 0x10) {
           await pause(60); // answers to earlier tries may still be on their way
           this.port.clear();
