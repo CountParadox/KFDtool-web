@@ -69,7 +69,8 @@ class Chip extends Port {
     this.cpu.data[0x54] = 0x02; // MCUSR: the reset pin was used
     this.timers = [new AVRTimer(this.cpu, timer0Config), new AVRTimer(this.cpu, timer1Config)];
     this.usart = new AVRUSART(this.cpu, usart0Config, MHZ * 1e6);
-    this.usart.onByteTransmit = (b) => { if (this.baudRate === this.bootBaud) this.reply(b); else if (this.out) this.noise(); };
+    this.sent = []; // on their way through the USB chip, which takes about a millisecond
+    this.usart.onByteTransmit = (b) => { this.sent.push([this.cpu.cycles + MHZ * 1000, b]); };
     this.queue = [];
     this.fifo = []; // the chip's receive buffer, which avr8js leaves out
     this.next = 0;
@@ -87,6 +88,10 @@ class Chip extends Port {
     if (this.program[cpu.pc] === 0x95e8) this.storeProgramMemory();
     avrInstruction(cpu);
     cpu.tick();
+    while (this.sent.length && this.sent[0][0] <= cpu.cycles) {
+      const [, b] = this.sent.shift();
+      if (this.baudRate === this.bootBaud) this.reply(b); else if (this.out) this.noise();
+    }
     if (this.queue.length && cpu.cycles >= this.next) {
       const b = this.queue.shift();
       this.next = cpu.cycles + (MHZ * 1e7) / this.bootBaud;
