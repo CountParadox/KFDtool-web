@@ -1,157 +1,3107 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JXKo+sRskVXoLEBz2mK3ZJKhXo7FveLC+PPvvrthwmU='; style-src 'sha256-Y+qupngdnKFPpML7DzgfMrI5dBrw6HqJQTwsRSikWoY='; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Load P25 encryption keys into a radio from your browser, using a KFDtool or Arduino-based KFD adapter.">
-<title>KFDtool Web</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css">
-<script type="module" src="js/app.js"></script>
+<title>KFDtool in the browser</title>
+<!--
+Copyright 2019-2020 KFDtool, LLC
+Copyright 2021-2023 Natalie Moore
+Copyright 2023 Ilya Smirnov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<style>/* src/ui/style.css */
+:root {
+  color-scheme: light dark;
+  --page: #eef0ee;
+  --card: #fbfcfb;
+  --ink: #1b211f;
+  --soft: #57615d;
+  --line: #cdd4d0;
+  --field: #fff;
+  --accent: #0c5f5a;
+  --accent-ink: #fff;
+  --hover: #e1e7e4;
+  --good: #1c6b3a;
+  --good-bg: #e2f1e6;
+  --bad: #a3231d;
+  --bad-bg: #f9e4e1;
+  --warn: #7a5200;
+  --warn-bg: #faedcf;
+  --bar: #1d2724;
+  --bar-ink: #eef3f0;
+  --bar-soft: #a5b3ad;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #141917;
+    --card: #1c2320;
+    --ink: #e6ece9;
+    --soft: #9fada7;
+    --line: #38433e;
+    --field: #121715;
+    --accent: #6cc7bd;
+    --accent-ink: #06201d;
+    --hover: #27312d;
+    --good: #83d6a0;
+    --good-bg: #173223;
+    --bad: #ff9d94;
+    --bad-bg: #3d1b18;
+    --warn: #ecc168;
+    --warn-bg: #362a10;
+    --bar: #0d1210;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font:
+    16px/1.5 "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+main:focus {
+  outline: none;
+}
+a {
+  color: var(--accent);
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 28px;
+  padding: 10px 20px;
+  background: var(--bar);
+  color: var(--bar-ink);
+  --accent: #6cc7bd;
+  --accent-ink: #06201d;
+}
+.bar h1 {
+  flex: 1 1 200px;
+  font-size: 18px;
+  font-weight: 650;
+}
+.bar h1 span {
+  font-weight: 400;
+  color: var(--bar-soft);
+}
+.slot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.slot div {
+  display: grid;
+  line-height: 1.25;
+  font-size: 14px;
+}
+.slot div span {
+  color: var(--bar-soft);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.slot button {
+  min-height: 38px;
+}
+.slot .plain {
+  background: transparent;
+  border-color: #52605a;
+}
+.dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--bar-soft);
+}
+.dot.on {
+  background: #59cc82;
+  border-color: #59cc82;
+}
+.dot.wait {
+  background: #ecb845;
+  border-color: #ecb845;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  max-width: 1180px;
+  margin: 0 auto;
+}
+nav {
+  padding: 18px 8px 24px 14px;
+}
+.nav-group + .nav-group {
+  margin-top: 14px;
+}
+nav h2 {
+  padding: 0 10px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+}
+nav button {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+nav button:hover {
+  background: var(--hover);
+}
+nav button[aria-current] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+main {
+  margin: 18px 18px 40px 10px;
+  padding: 24px 28px 32px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 60vh;
+}
+main > h2 {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 650;
+}
+.lead {
+  margin: 4px 0 20px;
+  color: var(--soft);
+  max-width: 65ch;
+}
+h3 {
+  margin: 24px 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+}
+main ol,
+main ul {
+  margin: 0;
+  padding-left: 22px;
+  max-width: 70ch;
+}
+main > p {
+  max-width: 70ch;
+}
+.field {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+.field > label {
+  padding-top: 8px;
+  font-weight: 600;
+}
+.field > .hint {
+  grid-column: 2;
+}
+.hint {
+  color: var(--soft);
+  font-size: 14px;
+}
+.inline,
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.pair {
+  gap: 6px;
+}
+.unit {
+  color: var(--soft);
+  font-size: 14px;
+  margin-right: 6px;
+}
+input[type=text],
+select {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--soft);
+  border-radius: 6px;
+  background: var(--field);
+}
+input[type=text] {
+  width: 100%;
+  max-width: 420px;
+}
+input:disabled,
+select:disabled {
+  opacity: .5;
+}
+.pair input[type=text] {
+  width: 112px;
+}
+.inline > input[type=text] {
+  flex: 1 1 260px;
+}
+.mono,
+code,
+.log {
+  font-family:
+    Consolas,
+    "Cascadia Mono",
+    ui-monospace,
+    monospace;
+}
+.dots {
+  -webkit-text-security: disc;
+}
+input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  flex: none;
+}
+.check,
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+fieldset {
+  margin: 0 0 16px;
+  padding: 6px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.pick {
+  display: flex;
+}
+.pick .hint {
+  margin-left: auto;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0;
+}
+button {
+  cursor: pointer;
+}
+.main,
+.plain,
+.danger {
+  min-height: 42px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.main {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.plain {
+  background: transparent;
+  border-color: var(--soft);
+}
+.danger {
+  background: transparent;
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.main:hover:enabled,
+.plain:hover:enabled,
+.danger:hover:enabled {
+  filter: brightness(1.12);
+}
+button:disabled {
+  opacity: .5;
+  cursor: default;
+}
+.note {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  max-width: 70ch;
+  overflow-wrap: anywhere;
+}
+.note.good {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.note.bad {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+.note.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.note.busy {
+  background: var(--hover);
+}
+.problem {
+  color: var(--bad);
+}
+.problem:empty {
+  display: none;
+}
+.empty {
+  color: var(--soft);
+}
+.table {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+th {
+  font-size: 14px;
+  color: var(--soft);
+  font-weight: 600;
+}
+td code {
+  overflow-wrap: anywhere;
+}
+.row-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.row-actions button {
+  min-height: 34px;
+  padding: 2px 12px;
+}
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 20px;
+  margin: 0;
+}
+dt {
+  color: var(--soft);
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.split {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 24px;
+}
+.items h3:first-child {
+  margin-top: 0;
+}
+.item {
+  display: grid;
+  width: 100%;
+  padding: 6px 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.item:hover {
+  background: var(--hover);
+}
+.item.on {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+.editor .field {
+  grid-template-columns: 1fr;
+}
+.editor .field > .hint {
+  grid-column: 1;
+}
+.editor .field > label {
+  padding-top: 0;
+}
+.log {
+  height: 55vh;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.licence {
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.unsupported {
+  padding: 12px 20px;
+  background: var(--bad-bg);
+  color: var(--bad);
+  font-weight: 600;
+}
+dialog {
+  width: min(560px, calc(100vw - 32px));
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / .5);
+}
+dialog h2 {
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+dialog .actions {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  nav {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 10px 14px;
+  }
+  .nav-group {
+    display: flex;
+    gap: 4px;
+  }
+  .nav-group + .nav-group {
+    margin: 0;
+  }
+  nav h2 {
+    display: none;
+  }
+  nav button {
+    white-space: nowrap;
+  }
+  main {
+    margin: 0;
+    padding: 18px 16px 32px;
+    border-width: 1px 0;
+    border-radius: 0;
+  }
+  .split {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .field {
+    grid-template-columns: 1fr;
+  }
+  .field > label {
+    padding-top: 0;
+  }
+  .field > .hint {
+    grid-column: 1;
+  }
+}</style>
 </head>
 <body>
-<header>
-  <h1>KFDtool Web</h1>
-  <p id="connection" role="status"><span class="dot"></span><span id="connection-text">No adapter connected</span></p>
-  <button id="connect" class="primary">Connect adapter</button>
+<header class="bar">
+  <h1>KFDtool <span>in the browser</span></h1>
+  <div class="slot" id="shield-slot"></div>
+  <div class="slot" id="file-slot"></div>
 </header>
+<div class="layout">
+  <nav id="nav" aria-label="Screens"></nav>
+  <main id="screen" tabindex="-1"></main>
+</div>
+<noscript>This page needs JavaScript.</noscript>
+<script>(() => {
+  var __defProp = Object.defineProperty;
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
 
-<p id="demo-banner" class="banner" hidden>Simulated radio. Nothing here reaches real hardware. <a href="./">Use a real adapter</a></p>
-<p id="unsupported" class="banner" hidden>This browser can't connect to USB adapters. Use Chrome or Edge on a computer. You can still open and edit key containers here.</p>
-<noscript><p class="banner">This page needs JavaScript.</p></noscript>
+  // src/ui/dom.js
+  function h(tag2, props = {}, ...children) {
+    const element = document.createElement(tag2);
+    for (const [name, value] of Object.entries(props)) {
+      if (value === void 0 || value === null || value === false) continue;
+      if (name.startsWith("on")) element.addEventListener(name.slice(2), value);
+      else if (name in element && name !== "list" && typeof value !== "string") element[name] = value;
+      else element.setAttribute(name, value === true ? "" : value);
+    }
+    element.append(...children.flat(Infinity).filter((c) => c !== null && c !== void 0 && c !== false));
+    return element;
+  }
+  var nextId = 0;
+  var uniqueId = () => `f${++nextId}`;
+  var SECRET = {
+    type: "text",
+    autocomplete: "off",
+    autocapitalize: "off",
+    autocorrect: "off",
+    spellcheck: "false",
+    writingsuggestions: "false",
+    "data-1p-ignore": "true",
+    "data-lpignore": "true"
+  };
+  function field(label, input, hint) {
+    const target = input.matches("input, select") ? input : input.querySelector("input, select");
+    if (target && !target.id) target.id = uniqueId();
+    return h(
+      "div",
+      { class: "field" },
+      h("label", { for: target ? target.id : void 0 }, label),
+      input,
+      hint ? h("p", { class: "hint" }, hint) : null
+    );
+  }
+  function numberPair({ value = null, onchange = () => {
+  }, digits = 4 } = {}) {
+    const dec = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", spellcheck: "false", id: uniqueId(), class: "mono" });
+    const hexId = uniqueId();
+    const hexBox = h("input", { type: "text", autocomplete: "off", spellcheck: "false", id: hexId, class: "mono", "aria-label": "Hex" });
+    let current2 = NaN;
+    const readDec = () => /^\s*\d{1,9}\s*$/.test(dec.value) ? Number(dec.value) : NaN;
+    const readHex = () => /^\s*(0x)?[0-9a-f]{1,7}\s*$/i.test(hexBox.value) ? parseInt(hexBox.value, 16) : NaN;
+    const showHex = () => {
+      hexBox.value = Number.isNaN(current2) ? "" : current2.toString(16).toUpperCase().padStart(digits, "0");
+    };
+    dec.addEventListener("input", () => {
+      current2 = readDec();
+      showHex();
+      onchange(current2);
+    });
+    hexBox.addEventListener("input", () => {
+      current2 = readHex();
+      dec.value = Number.isNaN(current2) ? "" : String(current2);
+      onchange(current2);
+    });
+    hexBox.addEventListener("blur", () => {
+      if (!Number.isNaN(current2)) showHex();
+    });
+    const show = (v) => {
+      current2 = v === null ? NaN : v;
+      dec.value = v === null ? "" : String(v);
+      showHex();
+    };
+    show(value);
+    return {
+      element: h("div", { class: "pair" }, dec, h("span", { class: "unit" }, "dec"), hexBox, h("span", { class: "unit" }, "hex")),
+      get: () => current2,
+      set(v) {
+        show(v);
+        onchange(current2);
+      },
+      enable(on) {
+        dec.disabled = !on;
+        hexBox.disabled = !on;
+      }
+    };
+  }
+  function secretBox(props = {}) {
+    const input = h("input", { ...SECRET, class: "mono dots", id: uniqueId(), ...props });
+    const show = h("input", { type: "checkbox", onchange: () => input.classList.toggle("dots", !show.checked) });
+    return { input, show, toggle: h("label", { class: "check" }, show, "Show") };
+  }
+  function table(columns, rows, empty) {
+    if (!rows.length) return h("p", { class: "empty" }, empty);
+    return h("div", { class: "table" }, h(
+      "table",
+      {},
+      h("thead", {}, h("tr", {}, columns.map((c) => h("th", { scope: "col" }, c)))),
+      h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell) => h("td", {}, cell)))))
+    ));
+  }
+  function ask({ title, body = [], buttons, check = () => "" }) {
+    return new Promise((resolve) => {
+      const problem = h("p", { class: "problem", role: "alert" });
+      const titleId = uniqueId();
+      const dialog = h("dialog", { "aria-labelledby": titleId });
+      const finish = (value) => {
+        dialog.close();
+        dialog.remove();
+        resolve(value);
+      };
+      const choose = async (value, kind) => {
+        const message = kind === "plain" ? "" : await check(value);
+        if (message) problem.textContent = message;
+        else finish(value);
+      };
+      const main = buttons.find((b) => b[2] === "main");
+      dialog.append(
+        h("h2", { id: titleId }, title),
+        ...[body].flat(),
+        problem,
+        h("div", { class: "actions" }, buttons.map(([label, value, kind]) => h("button", { type: "button", class: kind || "plain", onclick: () => choose(value, kind || "plain") }, label)))
+      );
+      dialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        finish(null);
+      });
+      dialog.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && event.target.matches("input") && main) {
+          event.preventDefault();
+          choose(main[1], "main");
+        }
+      });
+      document.body.append(dialog);
+      dialog.showModal();
+      const first = dialog.querySelector("input:not([type=checkbox])");
+      if (first) first.focus();
+    });
+  }
+  var confirmBox = (title, text, label, kind = "main") => ask({ title, body: h("p", {}, text), buttons: [["Cancel", null, "plain"], [label, true, kind]] });
 
-<main>
-  <nav role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-keys" aria-controls="panel-keys" aria-selected="true">Keys</button>
-    <button role="tab" id="tab-radio" aria-controls="panel-radio" aria-selected="false" tabindex="-1">Radio</button>
-    <button role="tab" id="tab-adapter" aria-controls="panel-adapter" aria-selected="false" tabindex="-1">Adapter</button>
-  </nav>
+  // src/core/framing.js
+  var START = 97;
+  var END = 99;
+  var ESCAPE = 112;
+  var PLACEHOLDER = /* @__PURE__ */ new Map([[START, 98], [END, 100], [ESCAPE, 113]]);
+  var ORIGINAL = new Map(Array.from(PLACEHOLDER, ([value, placeholder]) => [placeholder, value]));
+  function encodeFrame(packet) {
+    const out = [START];
+    for (const b of packet) {
+      if (PLACEHOLDER.has(b)) out.push(ESCAPE, PLACEHOLDER.get(b));
+      else out.push(b);
+    }
+    out.push(END);
+    return Uint8Array.from(out);
+  }
+  var FrameDecoder = class {
+    #packet = null;
+    #escaped = false;
+    reset() {
+      this.#packet = null;
+      this.#escaped = false;
+    }
+    /** @returns {Uint8Array[]} the packets that this chunk completed */
+    push(chunk) {
+      const done = [];
+      for (const b of chunk) {
+        if (b === START) {
+          this.#packet = [];
+          this.#escaped = false;
+        } else if (this.#packet === null) {
+          continue;
+        } else if (b === END) {
+          if (!this.#escaped) done.push(Uint8Array.from(this.#packet));
+          this.reset();
+        } else if (this.#escaped) {
+          if (ORIGINAL.has(b)) {
+            this.#packet.push(ORIGINAL.get(b));
+            this.#escaped = false;
+          } else this.reset();
+        } else if (b === ESCAPE) {
+          this.#escaped = true;
+        } else {
+          this.#packet.push(b);
+        }
+      }
+      return done;
+    }
+  };
 
-  <p id="message" role="status" aria-live="polite" hidden></p>
+  // src/core/bytes.js
+  var hex = (value, width = 2) => value.toString(16).toUpperCase().padStart(width, "0");
+  var toHex = (bytes, separator = "") => Array.from(bytes, (b) => hex(b)).join(separator);
+  function fromHex(text) {
+    const clean = text.replace(/[\s:-]/g, "");
+    if (!/^([0-9a-fA-F]{2})*$/.test(clean)) {
+      throw new Error("Key must be hex digits (0-9, A-F), two for each byte");
+    }
+    return Uint8Array.from(clean.match(/../g) || [], (pair) => parseInt(pair, 16));
+  }
+  var concat = (...parts) => Uint8Array.from(parts.flatMap((part) => Array.from(part)));
+  var u16 = (value) => [value >> 8 & 255, value & 255];
+  var u24 = (value) => [value >> 16 & 255, value >> 8 & 255, value & 255];
+  var readU16 = (bytes, at) => bytes[at] << 8 | bytes[at + 1];
+  var readU24 = (bytes, at) => bytes[at] << 16 | bytes[at + 1] << 8 | bytes[at + 2];
+  function requireRange(value, min, max, name) {
+    if (!Number.isInteger(value) || value < min || value > max) {
+      throw new RangeError(`${name} must be from ${min} to ${max}`);
+    }
+    return value;
+  }
 
-  <section id="panel-keys" role="tabpanel" aria-labelledby="tab-keys">
-    <div class="toolbar">
-      <button id="open">Open container</button>
-      <button id="add">Add key</button>
-      <button id="save" disabled>Save container</button>
-      <button id="close" disabled>Close</button>
-      <span id="file-name"></span>
-      <input type="file" id="file" accept=".ekc" hidden>
-    </div>
-    <div id="keys-empty" class="empty">
-      <h2>No keys yet</h2>
-      <p>Open a KFDtool key container (.ekc), or add a key by hand. Keys stay in this browser tab and are never uploaded.</p>
-    </div>
-    <div id="keys-list" hidden>
-      <div class="scroll">
-        <table>
-          <thead><tr>
-            <th><input type="checkbox" id="select-all" aria-label="Select all keys"></th>
-            <th>Name</th><th>SLN/CKR</th><th>Key ID</th><th>Algorithm</th><th>Keyset</th><th>Type</th><th><span class="hidden-text">Actions</span></th>
-          </tr></thead>
-          <tbody id="key-rows"></tbody>
-        </table>
-      </div>
-      <div class="toolbar">
-        <button id="load" class="primary" data-needs-adapter disabled>Load selected keys</button>
-        <label id="group-label" hidden>Select group <select id="group"></select></label>
-        <label id="kek-label" hidden>Encrypt with <select id="kek"></select></label>
-      </div>
-    </div>
-  </section>
+  // src/core/adapter.js
+  var CMD = {
+    READ: 17,
+    WRITE_INFO: 18,
+    SELF_TEST: 21,
+    SEND_KEY_SIG: 22,
+    SEND_BYTE: 23,
+    SEND_BYTES: 24,
+    SEND_KEY_SIG_AND_READY_REQ: 25
+  };
+  var RSP_ERROR = 32;
+  var BCST_RECEIVE_BYTE = 49;
+  var READ = { PROTOCOL: 1, FIRMWARE: 2, UNIQUE_ID: 3, MODEL: 4, HARDWARE: 5, SERIAL: 6 };
+  var WRITE_DEFAULT_TRANSFER_SPEED = 3;
+  var ERRORS = {
+    1: "wrong command length",
+    2: "unknown command",
+    3: "unknown read command",
+    4: "read failed",
+    5: "unknown write command",
+    6: "write failed"
+  };
+  var MODELS = {
+    0: "Not set",
+    1: "KFD100",
+    2: "KFDshield",
+    3: "KFDmicro",
+    4: "KFDpico",
+    5: "bblkey",
+    6: "KFDnano",
+    7: "Reserved"
+  };
+  var SELF_TEST = {
+    1: "Data is shorted to ground",
+    2: "Sense is shorted to ground",
+    3: "Data is shorted to power",
+    4: "Sense is shorted to power",
+    5: "Data and sense are shorted together",
+    6: "Sense and data are shorted together"
+  };
+  var MAX_BYTES_PER_COMMAND = 250;
+  var TimeoutError = class extends Error {
+    constructor(message) {
+      super(message);
+      this.name = "TimeoutError";
+    }
+  };
+  var CancelledError = class extends Error {
+    constructor() {
+      super("Stopped");
+      this.name = "CancelledError";
+    }
+  };
+  var Queue = class {
+    #items = [];
+    #readers = [];
+    #closed = null;
+    push(item) {
+      const reader = this.#readers.shift();
+      if (reader) reader.resolve(item);
+      else this.#items.push(item);
+    }
+    clear() {
+      this.#items = [];
+    }
+    close(error2) {
+      this.#closed = error2;
+      for (const reader of this.#readers.splice(0)) reader.reject(error2);
+    }
+    /** @param {number} timeoutMs 0 waits until something arrives or `signal` stops it */
+    read(timeoutMs, message, signal) {
+      if (this.#items.length) return Promise.resolve(this.#items.shift());
+      if (this.#closed) return Promise.reject(this.#closed);
+      if (signal && signal.aborted) return Promise.reject(new CancelledError());
+      return new Promise((resolve, reject) => {
+        let timer = null;
+        const finish = (settle) => (value) => {
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener("abort", stop);
+          this.#readers = this.#readers.filter((r) => r !== reader);
+          settle(value);
+        };
+        const reader = { resolve: finish(resolve), reject: finish(reject) };
+        const stop = () => reader.reject(new CancelledError());
+        if (signal) signal.addEventListener("abort", stop);
+        if (timeoutMs > 0) timer = setTimeout(() => reader.reject(new TimeoutError(message)), timeoutMs);
+        this.#readers.push(reader);
+      });
+    }
+  };
+  var atLeast = (version, major, minor) => version[0] > major || version[0] === major && version[1] >= minor;
+  var Adapter = class {
+    #link;
+    #decoder = new FrameDecoder();
+    #replies = new Queue();
+    #radio = new Queue();
+    timeoutMs = 2e3;
+    protocol = [0, 0, 0];
+    constructor(link) {
+      this.#link = link;
+      link.onData = (chunk) => {
+        for (const packet of this.#decoder.push(chunk)) {
+          if (packet[0] === BCST_RECEIVE_BYTE) {
+            if (packet.length === 3) this.#radio.push(packet[2]);
+          } else this.#replies.push(packet);
+        }
+      };
+      link.onClose = (error2) => {
+        const reason = error2 || new Error("The shield was disconnected");
+        this.#replies.close(reason);
+        this.#radio.close(reason);
+      };
+    }
+    get canSendKeySignatureAndReadyRequest() {
+      return atLeast(this.protocol, 2, 2);
+    }
+    get #canSendBytes() {
+      return atLeast(this.protocol, 2, 1);
+    }
+    async #command(packet, timeoutMs = this.timeoutMs) {
+      this.#replies.clear();
+      await this.#link.write(encodeFrame(packet));
+      const reply2 = await this.#replies.read(timeoutMs, "The shield didn't answer");
+      if (reply2[0] === RSP_ERROR) {
+        throw new Error(`The shield reported an error: ${ERRORS[reply2[1]] || "unspecified"}`);
+      }
+      if (reply2[0] !== packet[0] + 16) {
+        throw new Error(`The shield sent an unexpected reply (${toHex(reply2, " ")})`);
+      }
+      return reply2;
+    }
+    async #read(what, length, timeoutMs) {
+      const reply2 = await this.#command([CMD.READ, what], timeoutMs);
+      if (reply2[1] !== what || length && reply2.length !== length) {
+        throw new Error(`The shield sent an unexpected reply (${toHex(reply2, " ")})`);
+      }
+      return reply2.slice(2);
+    }
+    async #readCounted(what) {
+      const data = await this.#read(what);
+      if (data.length < 1 || data[0] !== data.length - 1) {
+        throw new Error("The shield's reply has the wrong length");
+      }
+      return data.slice(1);
+    }
+    async readProtocolVersion(timeoutMs) {
+      this.protocol = Array.from(await this.#read(READ.PROTOCOL, 5, timeoutMs));
+      return this.protocol;
+    }
+    /** Forgets anything left over and puts the shield in a known state. Done before every task. */
+    async prepare() {
+      this.#decoder.reset();
+      this.#replies.clear();
+      this.#radio.clear();
+      await this.readProtocolVersion();
+      if (atLeast(this.protocol, 2, 1)) {
+        await this.#command([CMD.WRITE_INFO, WRITE_DEFAULT_TRANSFER_SPEED]);
+      }
+    }
+    async readInfo() {
+      const firmware = await this.#read(READ.FIRMWARE, 5);
+      const uniqueId2 = await this.#readCounted(READ.UNIQUE_ID);
+      const model = (await this.#read(READ.MODEL, 3))[0];
+      const hardware = await this.#read(READ.HARDWARE, 4);
+      const serial = await this.#readCounted(READ.SERIAL);
+      return {
+        protocol: this.protocol.join("."),
+        firmware: Array.from(firmware).join("."),
+        uniqueId: uniqueId2.length ? toHex(uniqueId2) : "None",
+        model: MODELS[model] || `Unknown (0x${hex(model)})`,
+        hardware: hardware[0] || hardware[1] ? `${hardware[0]}.${hardware[1]}` : "Not set",
+        serial: serial.length ? String.fromCharCode(...serial) : "None"
+      };
+    }
+    /** @returns {Promise<string>} the fault that was found, or '' */
+    async selfTest() {
+      const reply2 = await this.#command([CMD.SELF_TEST]);
+      if (reply2.length !== 2) throw new Error("The shield's reply has the wrong length");
+      if (reply2[1] === 0) return "";
+      return `${SELF_TEST[reply2[1]] || "Unknown self test result"} (0x${hex(reply2[1])})`;
+    }
+    async sendKeySignature() {
+      await this.#command([CMD.SEND_KEY_SIG, 0]);
+    }
+    async sendKeySignatureAndReadyRequest() {
+      await this.#command([CMD.SEND_KEY_SIG_AND_READY_REQ, 0]);
+    }
+    async sendByte(b) {
+      await this.#command([CMD.SEND_BYTE, 0, b]);
+    }
+    async sendData(data) {
+      if (!this.#canSendBytes) {
+        for (const b of data) await this.sendByte(b);
+        return;
+      }
+      for (let at = 0; at < data.length; at += MAX_BYTES_PER_COMMAND) {
+        const part = data.slice(at, at + MAX_BYTES_PER_COMMAND);
+        await this.#command([CMD.SEND_BYTES, 0, ...u16(part.length), ...part]);
+      }
+    }
+    /** The next byte heard from the radio. */
+    getByte(timeoutMs, signal) {
+      return this.#radio.read(timeoutMs, "The radio didn't answer", signal);
+    }
+  };
 
-  <section id="panel-radio" role="tabpanel" aria-labelledby="tab-radio" hidden>
-    <div class="toolbar">
-      <button id="detect" data-needs-adapter disabled>Check radio connection</button>
-      <button id="view" data-needs-adapter disabled>View keys in radio</button>
-      <button id="erase-all" class="danger" data-needs-adapter disabled>Erase all keys</button>
-    </div>
-    <p class="hint">Radios report which keys they hold, but never the key values.</p>
-    <div class="scroll" id="radio-list" hidden>
-      <table>
-        <thead><tr><th>SLN/CKR</th><th>Key ID</th><th>Algorithm</th><th>Keyset</th><th><span class="hidden-text">Actions</span></th></tr></thead>
-        <tbody id="radio-rows"></tbody>
-      </table>
-    </div>
-  </section>
+  // src/core/crc16.js
+  function crc16(bytes) {
+    let crc = 65535;
+    for (const b of bytes) {
+      crc ^= b;
+      for (let i = 0; i < 8; i++) crc = crc & 1 ? crc >> 1 ^ 33800 : crc >> 1;
+    }
+    return [crc & 255, crc >> 8];
+  }
 
-  <section id="panel-adapter" role="tabpanel" aria-labelledby="tab-adapter" hidden>
-    <div class="toolbar">
-      <label>Adapter type
-        <select id="adapter-type">
-          <option value="auto">Detect automatically</option>
-          <option value="avr">KFDshield, KFDmicro, KFDnano, KFDpico, Arduino</option>
-          <option value="kfdtool">Original KFDtool (KFD100)</option>
-        </select>
-      </label>
-      <button id="self-test" data-needs-adapter disabled>Run self-test</button>
-    </div>
-    <dl id="adapter-info" hidden></dl>
-    <h2>Getting connected</h2>
-    <ol>
-      <li>Plug the adapter into USB. It must already have KFDtool firmware on it.</li>
-      <li>Close the desktop KFDtool app if it's open. Only one program can use the adapter.</li>
-      <li>Choose <b>Connect adapter</b> and pick its serial port.</li>
-      <li>Connect the radio, turn it on, then use <b>Check radio connection</b> on the Radio tab.</li>
-    </ol>
-    <p>Unplug the radio before running the self-test. Homemade adapters without a sense circuit can report "Sense shorted to ground", which is expected.</p>
-    <p id="demo-link">No adapter? <a href="?demo">Try it with a simulated radio</a>.</p>
-  </section>
-</main>
+  // src/core/kmm.js
+  var kmm_exports = {};
+  __export(kmm_exports, {
+    INVENTORY: () => INVENTORY,
+    MESSAGE: () => MESSAGE,
+    STATUS: () => STATUS,
+    activeKeysetIdsResponse: () => activeKeysetIdsResponse,
+    changeRsiCommand: () => changeRsiCommand,
+    changeoverCommand: () => changeoverCommand,
+    describeKmm: () => describeKmm,
+    inventoryCommand: () => inventoryCommand,
+    listActiveKeysCommand: () => listActiveKeysCommand,
+    loadConfigCommand: () => loadConfigCommand,
+    modifyKeyCommand: () => modifyKeyCommand,
+    negativeAck: () => negativeAck,
+    parseKmm: () => parseKmm,
+    rekeyAck: () => rekeyAck,
+    rsiItemsResponse: () => rsiItemsResponse,
+    statusText: () => statusText,
+    zeroizeCommand: () => zeroizeCommand
+  });
+  var MESSAGE = {
+    CHANGE_RSI_COMMAND: 3,
+    CHANGE_RSI_RESPONSE: 4,
+    CHANGEOVER_COMMAND: 5,
+    CHANGEOVER_RESPONSE: 6,
+    INVENTORY_COMMAND: 13,
+    INVENTORY_RESPONSE: 14,
+    MODIFY_KEY_COMMAND: 19,
+    NEGATIVE_ACK: 22,
+    REKEY_ACK: 29,
+    ZEROIZE_COMMAND: 33,
+    ZEROIZE_RESPONSE: 34,
+    LOAD_CONFIG_RESPONSE: 252,
+    LOAD_CONFIG_COMMAND: 253
+  };
+  var INVENTORY = {
+    ACTIVE_KEYSET_IDS: 2,
+    RSI_ITEMS: 11,
+    KEYSET_TAGGING: 249,
+    ACTIVE_KEYS: 253,
+    MNP: 254,
+    KMF_RSI: 255
+  };
+  var RESPONSE_NONE = 0;
+  var RESPONSE_IMMEDIATE = 2;
+  var CLEAR = 128;
+  var STATUS = [
+    ["Command was performed", "Command was executed successfully"],
+    ["Command not performed", "Command could not be performed due to an unspecified reason"],
+    ["Item does not exist", "Key or keyset needed to perform the operation does not exist"],
+    ["Invalid message ID", "Message ID is invalid or unsupported"],
+    ["Invalid MAC", "MAC is invalid"],
+    ["Out of memory", "Memory unavailable to process the command"],
+    ["Could not decrypt the message", "KEK does not exist"],
+    ["Invalid message number", "Message number is invalid"],
+    ["Invalid key ID", "Key ID is invalid or not present"],
+    ["Invalid algorithm ID", "Algorithm ID is invalid or not present"],
+    ["Invalid MFID", "MFID is invalid"],
+    ["Module failure", "Encryption hardware failure"],
+    ["MI all zeros", "Received MI was all zeros"],
+    ["Keyfail", "Key identified by algorithm ID and key ID is erased"]
+  ];
+  function statusText(status) {
+    const [name, reason] = STATUS[status] || (status === 255 ? ["Unknown", "Unknown"] : ["Reserved", "Reserved"]);
+    return `${name} (0x${hex(status)}): ${reason}`;
+  }
+  function frame(messageId, responseKind, body) {
+    return concat(
+      [messageId],
+      u16(7 + body.length),
+      [responseKind << 6],
+      [255, 255, 255],
+      [255, 255, 255],
+      body
+    );
+  }
+  var command = (messageId, body) => frame(messageId, RESPONSE_IMMEDIATE, body);
+  var response = (messageId, body) => frame(messageId, RESPONSE_NONE, body);
+  var inventoryCommand = (type) => command(MESSAGE.INVENTORY_COMMAND, [type]);
+  var listActiveKeysCommand = (marker, maxKeys) => command(MESSAGE.INVENTORY_COMMAND, [INVENTORY.ACTIVE_KEYS, ...u24(marker), ...u16(maxKeys)]);
+  var zeroizeCommand = () => command(MESSAGE.ZEROIZE_COMMAND, []);
+  function loadConfigCommand(kmfRsi, mnp) {
+    requireRange(kmfRsi, 0, 16777215, "KMF RSI");
+    requireRange(mnp, 0, 65535, "Message number period");
+    return command(MESSAGE.LOAD_CONFIG_COMMAND, [...u24(kmfRsi), ...u16(mnp)]);
+  }
+  function changeRsiCommand(oldRsi, newRsi, messageNumber) {
+    requireRange(oldRsi, 0, 16777215, "Current RSI");
+    requireRange(newRsi, 0, 16777215, "New RSI");
+    requireRange(messageNumber, 0, 65535, "Message number");
+    return command(
+      MESSAGE.CHANGE_RSI_COMMAND,
+      [1, ...u24(oldRsi), ...u24(newRsi), ...u16(messageNumber)]
+    );
+  }
+  function changeoverCommand(superseded, activated) {
+    requireRange(superseded, 1, 255, "Keyset to retire");
+    requireRange(activated, 1, 255, "Keyset to activate");
+    return command(MESSAGE.CHANGEOVER_COMMAND, [1, superseded, activated]);
+  }
+  function modifyKeyCommand({ keysetId, algorithmId, keys, kek }) {
+    requireRange(keysetId, 0, 255, "Keyset ID");
+    requireRange(algorithmId, 0, 255, "Algorithm ID");
+    const items = keys.map((k) => {
+      requireRange(k.sln, 0, 65535, "SLN");
+      requireRange(k.keyId, 0, 65535, "Key ID");
+      if (k.key.length !== keys[0].key.length) throw new Error("Keys in one message must have the same length");
+      return concat([(k.isKek ? 128 : 0) | (k.erase ? 32 : 0)], u16(k.sln), u16(k.keyId), k.key);
+    });
+    return command(MESSAGE.MODIFY_KEY_COMMAND, concat(
+      [0, 0],
+      [kek ? kek.algorithmId : CLEAR],
+      u16(kek ? kek.keyId : 0),
+      [keysetId, algorithmId, keys[0].key.length, keys.length],
+      ...items
+    ));
+  }
+  var activeKeysetIdsResponse = (ids) => response(MESSAGE.INVENTORY_RESPONSE, [INVENTORY.ACTIVE_KEYSET_IDS, ...u16(ids.length), ...ids]);
+  var rsiItemsResponse = (items) => response(MESSAGE.INVENTORY_RESPONSE, [
+    INVENTORY.RSI_ITEMS,
+    ...u16(items.length),
+    ...items.flatMap((i) => [...u24(i.rsi), ...u16(i.messageNumber)])
+  ]);
+  var rekeyAck = (messageId, statuses) => response(MESSAGE.REKEY_ACK, [
+    messageId,
+    statuses.length,
+    ...statuses.flatMap((s) => [s.algorithmId, ...u16(s.keyId), s.status])
+  ]);
+  var negativeAck = (messageId, status) => response(MESSAGE.NEGATIVE_ACK, [messageId, ...u16(0), status]);
+  function need(body, length, name) {
+    if (body.length < length) {
+      throw new Error(`The ${name} message is too short: expected ${length} bytes, got ${body.length}`);
+    }
+  }
+  function readItems(body, at, count, size, name, read) {
+    need(body, at + count * size, name);
+    return Array.from({ length: count }, (_, i) => read(at + i * size));
+  }
+  function readDateTime(b, at) {
+    const month = b[at] >> 4;
+    const day = (b[at] & 15) << 1 | b[at + 1] >> 7;
+    const year = 2e3 + (b[at + 1] & 127);
+    const hour = b[at + 2] >> 3;
+    const minute = (b[at + 2] & 7) << 3 | b[at + 3] >> 5;
+    const second = (b[at + 3] & 31) << 1 | b[at + 4] >> 7;
+    if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) return null;
+    const two = (n) => String(n).padStart(2, "0");
+    return `${year}-${two(month)}-${two(day)} ${two(hour)}:${two(minute)}:${two(second)}`;
+  }
+  function readKeysets(body) {
+    need(body, 3, "keyset list");
+    const keysets2 = [];
+    let at = 3;
+    for (let i = 0; i < readU16(body, 1); i++) {
+      need(body, at + 3, "keyset list");
+      const format = body[at];
+      const keyset = { type: format & 128 ? "KEK" : "TEK", keysetId: body[at + 1], reserved: null, activation: null };
+      at += 3;
+      if (format & 64) {
+        need(body, at + 3, "keyset list");
+        keyset.reserved = readU24(body, at);
+        at += 3;
+      }
+      if (format & 32) {
+        need(body, at + 5, "keyset list");
+        keyset.activation = readDateTime(body, at);
+        at += 5;
+      }
+      const nameLength = format & 15;
+      need(body, at + nameLength, "keyset list");
+      keyset.name = String.fromCharCode(...body.slice(at, at + nameLength));
+      at += nameLength;
+      keysets2.push(keyset);
+    }
+    return keysets2;
+  }
+  function parseInventoryResponse(body) {
+    need(body, 1, "inventory");
+    const type = body[0];
+    switch (type) {
+      case INVENTORY.ACTIVE_KEYSET_IDS:
+        need(body, 3, "keyset ID list");
+        return { type, ids: readItems(body, 3, readU16(body, 1), 1, "keyset ID list", (at) => body[at]) };
+      case INVENTORY.ACTIVE_KEYS:
+        need(body, 6, "key list");
+        return {
+          type,
+          marker: readU24(body, 1),
+          keys: readItems(body, 6, readU16(body, 4), 6, "key list", (at) => ({
+            keysetId: body[at],
+            sln: readU16(body, at + 1),
+            algorithmId: body[at + 3],
+            keyId: readU16(body, at + 4)
+          }))
+        };
+      case INVENTORY.RSI_ITEMS:
+        need(body, 3, "RSI list");
+        return {
+          type,
+          items: readItems(body, 3, readU16(body, 1), 5, "RSI list", (at) => ({
+            rsi: readU24(body, at),
+            messageNumber: readU16(body, at + 3)
+          }))
+        };
+      case INVENTORY.MNP:
+        need(body, 3, "message number period");
+        return { type, mnp: readU16(body, 1) };
+      case INVENTORY.KMF_RSI:
+        need(body, 4, "KMF RSI");
+        return { type, kmfRsi: readU24(body, 1) };
+      case INVENTORY.KEYSET_TAGGING:
+        return { type, keysets: readKeysets(body) };
+      default:
+        throw new Error(`The radio sent an unknown inventory type (0x${hex(type)})`);
+    }
+  }
+  function parseModifyKey(body) {
+    need(body, 9, "key");
+    if (body[2] !== CLEAR) throw new Error(`Can't read keys encrypted with algorithm 0x${hex(body[2])}`);
+    const algorithmId = body[6];
+    const keyLength = body[7];
+    return {
+      keysetId: body[5],
+      algorithmId,
+      keys: readItems(body, 9, body[8], 5 + keyLength, "key", (at) => ({
+        isKek: (body[at] & 128) !== 0,
+        erase: (body[at] & 32) !== 0,
+        sln: readU16(body, at + 1),
+        keyId: readU16(body, at + 3),
+        key: body.slice(at + 5, at + 5 + keyLength)
+      }))
+    };
+  }
+  function parseKmm(bytes) {
+    need(bytes, 10, "radio");
+    const id = bytes[0];
+    const length = readU16(bytes, 1);
+    if (length < 7 || bytes.length < 3 + length) throw new Error("The message length is wrong");
+    const body = bytes.slice(10, 3 + length);
+    switch (id) {
+      case MESSAGE.INVENTORY_COMMAND:
+        need(body, 1, "inventory command");
+        return { id, type: body[0] };
+      case MESSAGE.INVENTORY_RESPONSE:
+        return { id, ...parseInventoryResponse(body) };
+      case MESSAGE.MODIFY_KEY_COMMAND:
+        return { id, ...parseModifyKey(body) };
+      case MESSAGE.NEGATIVE_ACK:
+        need(body, 4, "negative acknowledgment");
+        return { id, acknowledged: body[0], messageNumber: readU16(body, 1), status: body[3] };
+      case MESSAGE.REKEY_ACK:
+        need(body, 2, "rekey acknowledgment");
+        return {
+          id,
+          acknowledged: body[0],
+          keys: readItems(body, 2, body[1], 4, "rekey acknowledgment", (at) => ({
+            algorithmId: body[at],
+            keyId: readU16(body, at + 1),
+            status: body[at + 3]
+          }))
+        };
+      case MESSAGE.ZEROIZE_RESPONSE:
+        return { id };
+      case MESSAGE.LOAD_CONFIG_RESPONSE:
+        need(body, 6, "configuration");
+        return { id, rsi: readU24(body, 0), messageNumber: readU16(body, 3), status: body[5] };
+      case MESSAGE.CHANGE_RSI_RESPONSE:
+        need(body, 8, "RSI change");
+        return { id, oldRsi: readU24(body, 1), newRsi: readU24(body, 4), status: body[7] };
+      case MESSAGE.CHANGEOVER_RESPONSE:
+        need(body, 1, "changeover");
+        return {
+          id,
+          changes: readItems(body, 1, body[0], 2, "changeover", (at) => ({
+            superseded: body[at],
+            activated: body[at + 1]
+          }))
+        };
+      default:
+        throw new Error(`Unknown message (0x${hex(id)})`);
+    }
+  }
+  var NAMES = Object.fromEntries(Object.entries(MESSAGE).map(([k, v]) => [v, k.toLowerCase().replace(/_/g, " ")]));
+  function describeKmm(bytes) {
+    const shown = Array.from(bytes, (b) => hex(b));
+    if (bytes[0] === MESSAGE.MODIFY_KEY_COMMAND) {
+      const keyLength = bytes[17];
+      const count = bytes[18];
+      const regular = bytes.length === 19 + count * (5 + keyLength);
+      for (let i = 19; i < shown.length; i++) {
+        if (!regular || (i - 19) % (5 + keyLength) >= 5) shown[i] = "··";
+      }
+    }
+    return `${NAMES[bytes[0]] || "unknown message"}: ${shown.join(" ")}`;
+  }
 
-<footer>
-  <p>Your keys and passwords are handled only by this browser. The page is blocked from sending data anywhere, and nothing is stored unless you save a container.</p>
-  <p>Unofficial web version of <a href="https://github.com/omahacommsys/KFDtool" rel="noopener">KFDtool</a>, under the <a href="LICENSE.txt">MIT license</a>. <a href="https://github.com/CountParadox/KFDtool-web" rel="noopener">Source code</a>. Only load keys into radios you're authorized to use.</p>
-</footer>
+  // src/core/threewire.js
+  var OPCODE = {
+    READY_REQUEST: 192,
+    TRANSFER_DONE: 193,
+    KMM: 194,
+    READY_MR: 208,
+    READY_KVL: 209,
+    DISCONNECT_ACK: 144,
+    DISCONNECT: 146
+  };
+  var TIMEOUT_MS = 5e3;
+  var NO_RADIO = "The radio didn't answer. Check that it's switched on and that the keyload adapter is firmly attached.";
+  var ThreeWire = class {
+    constructor(adapter, log2 = () => {
+    }, timeoutMs = TIMEOUT_MS) {
+      this.adapter = adapter;
+      this.log = log2;
+      this.timeoutMs = timeoutMs;
+    }
+    /** Wakes the radio's keyload port. @returns {Promise<'radio'|'kvl'>} */
+    async begin() {
+      if (this.adapter.canSendKeySignatureAndReadyRequest) {
+        await this.adapter.sendKeySignatureAndReadyRequest();
+      } else {
+        await this.adapter.sendKeySignature();
+        await this.adapter.sendData([OPCODE.READY_REQUEST]);
+      }
+      this.log("Sent key signature and ready request");
+      let opcode;
+      try {
+        opcode = await this.adapter.getByte(this.timeoutMs);
+      } catch (error2) {
+        throw error2 instanceof TimeoutError ? new TimeoutError(NO_RADIO) : error2;
+      }
+      if (opcode === OPCODE.READY_MR) {
+        this.log("Radio is ready");
+        return "radio";
+      }
+      if (opcode === OPCODE.READY_KVL) {
+        this.log("Key loader is ready");
+        return "kvl";
+      }
+      throw new Error(`The radio gave an unexpected answer (0x${hex(opcode)})`);
+    }
+    async end() {
+      await this.adapter.sendData([OPCODE.TRANSFER_DONE]);
+      await this.#expect(OPCODE.TRANSFER_DONE);
+      await this.adapter.sendData([OPCODE.DISCONNECT]);
+      await this.#expect(OPCODE.DISCONNECT_ACK);
+      this.log("Session closed");
+    }
+    async #expect(opcode) {
+      const got = await this.adapter.getByte(this.timeoutMs);
+      if (got !== opcode) {
+        throw new Error(`The radio gave an unexpected answer (0x${hex(got)} instead of 0x${hex(opcode)})`);
+      }
+    }
+    async sendKmm(kmm) {
+      if (kmm.length > 512) throw new Error("The message is too long");
+      this.log(`Sent ${describeKmm(kmm)}`);
+      const body = concat([0, 255, 255, 255], kmm);
+      await this.adapter.sendData(concat([OPCODE.KMM], u16(body.length + 2), body, crc16(body)));
+    }
+    /** Reads a message whose opcode has already arrived. */
+    async receiveKmm() {
+      const next = () => this.adapter.getByte(this.timeoutMs);
+      const length = await next() << 8 | await next();
+      if (length < 6) throw new Error("The radio sent a message with a wrong length");
+      const body = new Uint8Array(length - 2);
+      for (let i = 0; i < body.length; i++) body[i] = await next();
+      const expected = crc16(body);
+      const got = [await next(), await next()];
+      if (got[0] !== expected[0] || got[1] !== expected[1]) {
+        throw new Error("The radio's message arrived damaged (checksum mismatch). Check the cable and try again.");
+      }
+      const kmm = body.slice(4);
+      this.log(`Received ${describeKmm(kmm)}`);
+      return kmm;
+    }
+    async transfer(kmm) {
+      await this.sendKmm(kmm);
+      let opcode;
+      try {
+        opcode = await this.adapter.getByte(this.timeoutMs);
+      } catch (error2) {
+        if (error2 instanceof TimeoutError) throw new TimeoutError("The radio stopped answering in the middle of the session");
+        throw error2;
+      }
+      if (opcode !== OPCODE.KMM) {
+        throw new Error(`The radio gave an unexpected answer (0x${hex(opcode)} instead of a message)`);
+      }
+      return this.receiveKmm();
+    }
+  };
 
-<dialog id="key-dialog" aria-labelledby="key-title">
-  <form novalidate>
-    <h2 id="key-title">Add key</h2>
-    <label>Name <input id="k-name" autocomplete="off" maxlength="100"></label>
-    <div class="columns">
-      <label>SLN/CKR <input id="k-sln" autocomplete="off" inputmode="text"></label>
-      <label>Key ID <input id="k-id" autocomplete="off" inputmode="text"></label>
-      <label>Algorithm <select id="k-alg"></select></label>
-      <label>Key type
-        <select id="k-type"><option value="auto">Automatic</option><option value="tek">TEK (traffic)</option><option value="kek">KEK (key encryption)</option></select>
-      </label>
-      <label>Keyset
-        <select id="k-active"><option value="yes">Active keyset</option><option value="no">Specific keyset</option></select>
-      </label>
-      <label id="k-keyset-label">Keyset number <input id="k-keyset" autocomplete="off"></label>
-    </div>
-    <p class="hint">Type numbers in decimal, or in hex starting with 0x.</p>
-    <label for="k-key">Key (hex)</label>
-    <div class="inline">
-      <input id="k-key" type="password" autocomplete="off" spellcheck="false">
-      <button type="button" id="k-show" aria-pressed="false">Show</button>
-      <button type="button" id="k-generate">Generate</button>
-    </div>
-    <p class="error" role="alert" hidden></p>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary">Save key</button></div>
-  </form>
-</dialog>
+  // src/core/partition.js
+  var MAX_KMM_BYTES = 512;
+  var FIXED_BYTES = 27;
+  function groupBy(items, keyOf) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const item of items) {
+      const key = keyOf(item);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    return Array.from(groups.values());
+  }
+  function partitionKeys(keys, maxBytes = MAX_KMM_BYTES, lengthOnWire = (key) => key.length) {
+    const messages = [];
+    for (const sameAlgorithm of groupBy(keys, (k) => k.algorithmId)) {
+      const { length } = sameAlgorithm[0].key;
+      if (sameAlgorithm.some((k) => k.key.length !== length)) {
+        throw new Error("Keys with the same algorithm must have the same length");
+      }
+      const maxKeys = Math.floor((maxBytes - FIXED_BYTES) / (5 + lengthOnWire(sameAlgorithm[0].key)));
+      if (maxKeys < 1) throw new Error("A key is too long for one message");
+      for (const isKek of [false, true]) {
+        const sameType = sameAlgorithm.filter((k) => k.isKek === isKek);
+        const forActive = sameType.filter((k) => k.useActiveKeyset);
+        const forNumbered = sameType.filter((k) => !k.useActiveKeyset);
+        for (const group of [forActive, ...groupBy(forNumbered, (k) => k.keysetId)]) {
+          for (let i = 0; i < group.length; i += maxKeys) messages.push(group.slice(i, i + maxKeys));
+        }
+      }
+    }
+    return messages;
+  }
 
-<dialog id="password-dialog" aria-labelledby="password-title">
-  <form novalidate>
-    <h2 id="password-title"></h2>
-    <p id="password-text"></p>
-    <label>Password <input id="password" type="password" autocomplete="off"></label>
-    <label id="password-again-label">Password again <input id="password-again" type="password" autocomplete="off"></label>
-    <p class="error" role="alert" hidden></p>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button class="primary" id="password-ok"></button></div>
-  </form>
-</dialog>
+  // src/core/keywrap.js
+  var wrappedLength = (length) => length + 8;
+  async function wrapKey(key, kek) {
+    if (kek.length !== 32) throw new Error("The KEK must be an AES-256 key (32 bytes)");
+    if (key.length < 8 || key.length % 8) {
+      throw new Error(`A ${key.length} byte key can't be sent encrypted, because AES key wrap needs whole blocks of 8 bytes`);
+    }
+    const aes = await crypto.subtle.importKey("raw", kek, "AES-CBC", false, ["encrypt"]);
+    const zeros = new Uint8Array(16);
+    const encryptBlock = async (block) => new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv: zeros }, aes, block)).slice(0, 16);
+    const n = key.length / 8;
+    const r = Array.from({ length: n }, (_, i) => key.slice(i * 8, i * 8 + 8));
+    let a = new Uint8Array(8).fill(166);
+    for (let j = 0; j < 6; j++) {
+      for (let i = 0; i < n; i++) {
+        const b = await encryptBlock(concat(a, r[i]));
+        a = b.slice(0, 8);
+        a[7] ^= n * j + i + 1;
+        r[i] = b.slice(8);
+      }
+    }
+    return concat(a, ...r);
+  }
 
-<dialog id="confirm-dialog" aria-labelledby="confirm-title">
-  <form novalidate>
-    <h2 id="confirm-title"></h2>
-    <p id="confirm-text"></p>
-    <div class="actions"><button type="button" data-cancel>Cancel</button><button id="confirm-ok"></button></div>
-  </form>
-</dialog>
+  // src/core/rekey.js
+  var { MESSAGE: MESSAGE2, INVENTORY: INVENTORY2 } = kmm_exports;
+  var KVL_MAX_BYTES = 250;
+  var KEKS_ON_ACTIVE_KEYSET = 255;
+  var DEFAULT_KEYSET = 1;
+  var MAX_KEYS_PER_REPLY = 78;
+  var ERASE_ALGORITHM = 129;
+  var ERASED_KEY = new Uint8Array(8).fill(255);
+  var AES256 = 132;
+  var Rekey = class {
+    /**
+     * @param {import('./adapter.js').Adapter} adapter
+     * @param {{log?:(text:string)=>void, warn?:(text:string)=>void, progress?:(done:number,total:number)=>void}} [on]
+     */
+    constructor(adapter, { log: log2 = () => {
+    }, warn = () => {
+    }, progress = () => {
+    }, timeoutMs } = {}) {
+      this.adapter = adapter;
+      this.wire = new ThreeWire(adapter, log2, timeoutMs);
+      this.warn = warn;
+      this.progress = progress;
+    }
+    /** Runs `work` in a session, and always tries to close the session afterwards. */
+    async #session(work) {
+      await this.adapter.prepare();
+      const device = await this.wire.begin();
+      let result;
+      try {
+        result = await work(device);
+      } catch (error2) {
+        await this.wire.end().catch(() => {
+        });
+        throw error2;
+      }
+      try {
+        await this.wire.end();
+      } catch (error2) {
+        this.warn(`The radio did what was asked, but didn't close the session properly: ${error2.message}`);
+      }
+      return result;
+    }
+    async #ask(message, id, type) {
+      const reply2 = parseKmm(await this.wire.transfer(message));
+      if (reply2.id === MESSAGE2.NEGATIVE_ACK) {
+        throw new Error(`The radio refused: ${statusText(reply2.status)}`);
+      }
+      if (reply2.id !== id || type !== void 0 && reply2.type !== type) {
+        throw new Error(`The radio sent an unexpected message (0x${hex(reply2.id)})`);
+      }
+      return reply2;
+    }
+    #inventory(type) {
+      return this.#ask(inventoryCommand(type), MESSAGE2.INVENTORY_RESPONSE, type);
+    }
+    async #activeKeyset() {
+      const { ids } = await this.#inventory(INVENTORY2.ACTIVE_KEYSET_IDS);
+      return ids.length ? ids[0] : DEFAULT_KEYSET;
+    }
+    /** Sends groups of keys that belong in one message each. */
+    async #modifyKeys(groups, activeKeyset, toMessage) {
+      const total = groups.reduce((sum, group) => sum + group.length, 0);
+      let done = 0;
+      this.progress(done, total);
+      try {
+        for (const group of groups) {
+          const [first] = group;
+          let { keysetId } = first;
+          if (first.useActiveKeyset) keysetId = first.isKek ? KEKS_ON_ACTIVE_KEYSET : activeKeyset;
+          const reply2 = await this.#ask(await toMessage(group, keysetId), MESSAGE2.REKEY_ACK);
+          const bad = reply2.keys.find((k) => k.status !== 0);
+          if (bad) {
+            const what = first.erase ? "The radio didn't erase the key" : `The radio didn't accept key ID 0x${hex(bad.keyId, 4)}, algorithm 0x${hex(bad.algorithmId)}`;
+            throw new Error(`${what}. ${statusText(bad.status)}`);
+          }
+          done += group.length;
+          this.progress(done, total);
+        }
+      } catch (error2) {
+        if (total > 1) error2.message += ` (${done} of ${total} keys were confirmed before this)`;
+        throw error2;
+      }
+      return total;
+    }
+    /**
+     * @param {{useActiveKeyset:boolean,keysetId:number,sln:number,isKek:boolean,keyId:number,algorithmId:number,key:Uint8Array}[]} keys
+     * @param {{algorithmId:number,keyId:number,key:Uint8Array}|null} kek encrypts the keys on their way to the radio
+     */
+    async loadKeys(keys, kek = null) {
+      if (kek && kek.algorithmId !== AES256) {
+        throw new Error("Only an AES-256 KEK can encrypt a keyload");
+      }
+      const prepared = [];
+      for (const key of keys) {
+        prepared.push({ ...key, wire: kek ? await wrapKey(key.key, kek.key) : key.key });
+      }
+      const lengthOnWire = kek ? (key) => wrappedLength(key.length) : void 0;
+      partitionKeys(prepared, void 0, lengthOnWire);
+      return this.#session(async (device) => {
+        const activeKeyset = device === "radio" ? await this.#activeKeyset() : DEFAULT_KEYSET;
+        const groups = partitionKeys(prepared, device === "kvl" ? KVL_MAX_BYTES : void 0, lengthOnWire);
+        return this.#modifyKeys(groups, activeKeyset, (group, keysetId) => modifyKeyCommand({
+          keysetId,
+          algorithmId: group[0].algorithmId,
+          kek,
+          keys: group.map((k) => ({ sln: k.sln, keyId: k.keyId, key: k.wire, isKek: k.isKek, erase: false }))
+        }));
+      });
+    }
+    /** @param {{useActiveKeyset:boolean,keysetId:number,sln:number,isKek:boolean}[]} keys */
+    async eraseKeys(keys) {
+      const items = keys.map((k) => ({ ...k, algorithmId: ERASE_ALGORITHM, key: ERASED_KEY, erase: true }));
+      return this.#session(async () => {
+        const activeKeyset = await this.#activeKeyset();
+        return this.#modifyKeys(partitionKeys(items), activeKeyset, (group, keysetId) => modifyKeyCommand({
+          keysetId,
+          algorithmId: ERASE_ALGORITHM,
+          keys: group.map((k) => ({ sln: k.sln, keyId: 65535, key: ERASED_KEY, isKek: k.isKek, erase: true }))
+        }));
+      });
+    }
+    eraseAllKeys() {
+      return this.#session(async () => {
+        await this.#ask(zeroizeCommand(), MESSAGE2.ZEROIZE_RESPONSE);
+      });
+    }
+    /** Lists the keys in the radio. It returns numbers only: radios never give keys back. */
+    listKeys() {
+      return this.#session(async () => {
+        const keys = [];
+        const seen = /* @__PURE__ */ new Set();
+        let marker = 0;
+        do {
+          seen.add(marker);
+          const reply2 = await this.#ask(
+            listActiveKeysCommand(marker, MAX_KEYS_PER_REPLY),
+            MESSAGE2.INVENTORY_RESPONSE,
+            INVENTORY2.ACTIVE_KEYS
+          );
+          keys.push(...reply2.keys);
+          marker = reply2.marker;
+          if (marker !== 0 && seen.has(marker)) throw new Error("The radio keeps sending the same part of its key list");
+        } while (marker !== 0);
+        return keys.sort((a, b) => a.keysetId - b.keysetId || a.sln - b.sln);
+      });
+    }
+    listKeysets() {
+      return this.#session(async () => (await this.#inventory(INVENTORY2.KEYSET_TAGGING)).keysets.sort((a, b) => a.keysetId - b.keysetId));
+    }
+    activateKeyset(superseded, activated) {
+      return this.#session(async () => {
+        const { changes } = await this.#ask(changeoverCommand(superseded, activated), MESSAGE2.CHANGEOVER_RESPONSE);
+        if (!changes.length) throw new Error("The radio answered, but didn't report a keyset change");
+        return changes[changes.length - 1];
+      });
+    }
+    listRsis() {
+      return this.#session(async () => (await this.#inventory(INVENTORY2.RSI_ITEMS)).items.sort((a, b) => a.rsi - b.rsi || a.messageNumber - b.messageNumber));
+    }
+    changeRsi(oldRsi, newRsi, messageNumber) {
+      return this.#session(async () => {
+        const reply2 = await this.#ask(changeRsiCommand(oldRsi, newRsi, messageNumber), MESSAGE2.CHANGE_RSI_RESPONSE);
+        if (reply2.status !== 0) throw new Error(`The radio refused: ${statusText(reply2.status)}`);
+      });
+    }
+    // The Windows app reads these two in separate sessions, and so does this.
+    readKmfRsi() {
+      return this.#session(async () => (await this.#inventory(INVENTORY2.KMF_RSI)).kmfRsi);
+    }
+    readMnp() {
+      return this.#session(async () => (await this.#inventory(INVENTORY2.MNP)).mnp);
+    }
+    loadKmfConfig(kmfRsi, mnp) {
+      return this.#session(async () => {
+        const reply2 = await this.#ask(loadConfigCommand(kmfRsi, mnp), MESSAGE2.LOAD_CONFIG_RESPONSE);
+        if (reply2.status !== 0) throw new Error(`The radio refused: ${statusText(reply2.status)}`);
+        return { rsi: reply2.rsi, messageNumber: reply2.messageNumber };
+      });
+    }
+    /** Opens and closes a session, to see that the radio answers. */
+    detect() {
+      return this.#session(async (device) => device);
+    }
+  };
+
+  // src/core/webserial.js
+  var WebSerialLink = class {
+    #port;
+    #reader = null;
+    #writer = null;
+    #pump = null;
+    #closing = false;
+    onData = () => {
+    };
+    onClose = () => {
+    };
+    constructor(port) {
+      this.#port = port;
+    }
+    async open() {
+      await this.#port.open({ baudRate: 115200, dataBits: 8, stopBits: 1, parity: "none", bufferSize: 4096 });
+      this.#writer = this.#port.writable.getWriter();
+      this.#pump = this.#readForever();
+    }
+    async #readForever() {
+      let failure = null;
+      while (this.#port.readable && !this.#closing && !failure) {
+        this.#reader = this.#port.readable.getReader();
+        try {
+          for (; ; ) {
+            const { value, done } = await this.#reader.read();
+            if (done) break;
+            this.onData(value);
+          }
+        } catch (error2) {
+          if (error2.name === "NetworkError") failure = error2;
+        } finally {
+          this.#reader.releaseLock();
+          this.#reader = null;
+        }
+      }
+      if (!this.#closing) {
+        this.#closing = true;
+        await this.#release();
+        this.onClose(new Error("The shield was unplugged"));
+      }
+    }
+    write(bytes) {
+      if (this.#closing) return Promise.reject(new Error("The shield is not connected"));
+      return this.#writer.write(bytes);
+    }
+    async close() {
+      if (this.#closing) return;
+      this.#closing = true;
+      if (this.#reader) await this.#reader.cancel().catch(() => {
+      });
+      await this.#pump;
+      await this.#release();
+      this.onClose(new Error("The shield was disconnected"));
+    }
+    async #release() {
+      try {
+        this.#writer.releaseLock();
+      } catch {
+      }
+      await this.#port.close().catch(() => {
+      });
+    }
+  };
+  async function waitForShield(adapter, { totalMs = 8e3, tryMs = 500 } = {}) {
+    const pause = (ms) => new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+    const end = Date.now() + totalMs;
+    for (; ; ) {
+      try {
+        const version = await adapter.readProtocolVersion(tryMs);
+        await pause(200);
+        return version;
+      } catch (error2) {
+        if (error2.name !== "TimeoutError" && !/^The shield (sent|reported)/.test(error2.message)) throw error2;
+        await pause(50);
+        if (Date.now() >= end) {
+          throw new Error("The port opened, but nothing on it answered like a KFDshield. Check that you picked the Uno's port and that the Uno has the kfd-avr firmware on it.");
+        }
+      }
+    }
+  }
+
+  // src/ui/state.js
+  var listeners = /* @__PURE__ */ new Set();
+  var onChange = (listener) => listeners.add(listener);
+  var changed = () => listeners.forEach((listener) => listener());
+  var state = {
+    shield: null,
+    // { link, adapter, info }
+    connecting: false,
+    busy: "",
+    // what the shield is doing
+    file: null
+    // { lock, contents, handle, name, dirty }
+  };
+  var MAX_LOG = 3e3;
+  var logLines = [];
+  var logListeners = /* @__PURE__ */ new Set();
+  var onLog = (listener) => {
+    logListeners.add(listener);
+    return () => logListeners.delete(listener);
+  };
+  function log(text) {
+    const now = /* @__PURE__ */ new Date();
+    const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+    logLines.push(`${time}.${String(now.getMilliseconds()).padStart(3, "0")}  ${text}`);
+    if (logLines.length > MAX_LOG) logLines.splice(0, logLines.length - MAX_LOG);
+    logListeners.forEach((listener) => listener());
+  }
+  async function connect() {
+    let port;
+    try {
+      port = await navigator.serial.requestPort();
+    } catch (error2) {
+      if (error2.name === "NotFoundError") return;
+      throw error2;
+    }
+    state.connecting = true;
+    changed();
+    const link = new WebSerialLink(port);
+    try {
+      try {
+        await link.open();
+      } catch (error2) {
+        log(`Couldn't open the port: ${error2.message}`);
+        throw new Error("Couldn't open that port. Close anything else that may be using it, such as the Windows KFDtool or the Arduino IDE's serial monitor, then try again.");
+      }
+      const adapter = new Adapter(link);
+      await waitForShield(adapter);
+      if (adapter.protocol[0] !== 2) {
+        throw new Error(`This shield speaks protocol ${adapter.protocol.join(".")}, and this page only knows version 2.`);
+      }
+      await adapter.prepare();
+      const info = await adapter.readInfo();
+      log(`Connected: protocol ${info.protocol}, firmware ${info.firmware}, model ${info.model}`);
+      const closed = link.onClose;
+      link.onClose = (error2) => {
+        closed(error2);
+        log(error2.message);
+        state.shield = null;
+        changed();
+      };
+      state.shield = { link, adapter, info };
+    } catch (error2) {
+      await link.close();
+      throw error2;
+    } finally {
+      state.connecting = false;
+      changed();
+    }
+  }
+  var disconnect = () => state.shield && state.shield.link.close();
+  async function withShield(what, job, { progress } = {}) {
+    if (!state.shield) throw new Error("Connect the shield first");
+    if (state.busy) throw new Error("Wait for the current job to finish");
+    state.busy = what;
+    changed();
+    const warnings = [];
+    const { adapter } = state.shield;
+    log(`${what}…`);
+    try {
+      const value = await job(new Rekey(adapter, { log, warn: (text) => {
+        log(text);
+        warnings.push(text);
+      }, progress }), adapter);
+      log(`${what}: done`);
+      return { value, warnings };
+    } catch (error2) {
+      if (!(error2 instanceof CancelledError)) log(`${what}: failed. ${error2.message}`);
+      throw error2;
+    } finally {
+      state.busy = "";
+      changed();
+    }
+  }
+
+  // src/core/validate.js
+  var ALGORITHMS = [
+    { id: 132, name: "AES-256", length: 32 },
+    { id: 129, name: "DES-OFB", length: 8 },
+    { id: 159, name: "DES-XL", length: 8 },
+    { id: 170, name: "ADP/RC4", length: 5 }
+  ];
+  var OTHER_NAMES = {
+    0: "ACCORDION",
+    1: "BATON (odd)",
+    2: "FIREFLY",
+    3: "MAYFLY",
+    4: "SAVILLE",
+    5: "PADSTONE",
+    65: "BATON (even)",
+    128: "Clear",
+    131: "Triple DES",
+    133: "AES-128",
+    160: "DVI-XL",
+    161: "DVP-XL"
+  };
+  var TYPE_1 = [0, 1, 2, 3, 4, 5, 65];
+  var FIRST_KEK_SLN = 61440;
+  var isDes = (algorithmId) => algorithmId === 129 || algorithmId === 159;
+  var isKekSln = (sln) => sln >= FIRST_KEK_SLN;
+  function algorithmName(id) {
+    const known = ALGORITHMS.find((a) => a.id === id);
+    return known ? known.name : OTHER_NAMES[id] || "Unknown";
+  }
+  var WEAK_DES_KEYS = new Set(`
+  0101010101010101 FEFEFEFEFEFEFEFE E0E0E0E0F1F1F1F1 1F1F1F1F0E0E0E0E 011F011F010E010E
+  1F011F010E010E01 01E001E001F101F1 E001E001F101F101 01FE01FE01FE01FE FE01FE01FE01FE01
+  1FE01FE00EF10EF1 E01FE01FF10EF10E 1FFE1FFE0EFE0EFE FE1FFE1FFE0EFE0E E0FEE0FEF1FEF1FE
+  FEE0FEE0FEF1FEF1 01011F1F01010E0E 0101E0E00101F1F1 0101FEFE0101FEFE 011F1F01010E0E01
+  011FE0FE010EF1FE 011FFEE0010EFEF1 01E01FFE01F10EFE FE01E01FFE01F10E 01E0E00101F1F101
+  01E0FE1F01F1FE0E 01FE1FE001FE0EF1 01FEE01F01FEF10E 01FEFE0101FEFE01 1F01011F0E01010E
+  1F01E0FE0E01F1FE 1F01FEE00E01FEF1 1F1F01010E0E0101 1F1FE0E00E0EF1F1 1F1FFEFE0E0EFEFE
+  1FE001FE0EF101FE 1FE0E01F0EF1F10E 1FE0FE010EF1FE01 1FFE01E00EFE01F1 1FFEE0010EFEF101
+  1FFEFE1F0EFEFE0E E0011FFEF1010EFE E001FE1FF101FE0E E01F01FEF10E01FE E01F1FE0F10E0EF1
+  E01FFE01F10EFE01 E0E00101F1F10101 E0E01F1FF1F10E0E E0E0FEFEF1F1FEFE E0FE011FF1FE010E
+  E0FE1F01F1FE0E01 E0FEFEE0F1FEFEF1 FE0101FEFE0101FE FE011FE0FE010EF1 FE1F01E0FE0E01F1
+  FE1FE001FE0EF101 FE1F1FFEFE0E0EFE FEE0011FFEF1010E FEE01F01FEF10E01 FEE0E0FEFEF1F1FE
+  FEFE0101FEFE0101 FEFE1F1FFEFE0E0E FEFEE0E0FEFEF1F1
+`.trim().split(/\s+/));
+  var GUESSABLE_KEYS = /* @__PURE__ */ new Set([
+    "00".repeat(5),
+    "00".repeat(8),
+    "00".repeat(32),
+    "0001020304",
+    "0001020304050607",
+    "0001020304050607".repeat(4),
+    "0123456789",
+    "0123456789ABCDEF",
+    "0123456789ABCDEF".repeat(4)
+  ]);
+  var oddParity = (b) => {
+    let ones = 0;
+    for (let i = 1; i < 8; i++) ones += b >> i & 1;
+    return b & 254 | (ones % 2 ? 0 : 1);
+  };
+  var fixDesParity = (key) => key.map(oddParity);
+  var error = (message) => ({ level: "error", message });
+  var warning = (message) => ({ level: "warning", message });
+  function validateKey({ keysetId, sln, isKek, keyId, algorithmId, key }) {
+    const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+    if (!inRange(keysetId, 1, 255)) return error("Keyset ID must be from 1 to 255 (hex 01 to FF)");
+    if (!inRange(sln, 0, 65535)) return error("SLN must be from 0 to 65535 (hex 0000 to FFFF)");
+    if (!inRange(keyId, 0, 65535)) return error("Key ID must be from 0 to 65535 (hex 0000 to FFFF)");
+    if (!inRange(algorithmId, 0, 255)) return error("Algorithm ID must be from 0 to 255 (hex 00 to FF)");
+    if (algorithmId === 128) return error(`Algorithm ID 0x80 means "not encrypted", so it can't have a key`);
+    if (key.length < 1 || key.length > 255) return error("Enter a key");
+    if (TYPE_1.includes(algorithmId)) {
+      return warning(`Algorithm 0x${hex(algorithmId)} is a Type 1 algorithm, so the key hasn't been checked.`);
+    }
+    const algorithm = ALGORITHMS.find((a) => a.id === algorithmId);
+    if (!algorithm) {
+      return warning(`Algorithm 0x${hex(algorithmId)} isn't one this page knows, so the key hasn't been checked.`);
+    }
+    if (key.length !== algorithm.length) {
+      return error(`An ${algorithm.name} key needs ${algorithm.length} bytes (${algorithm.length * 2} hex digits), and this has ${key.length}`.replace(/^An DES/, "A DES"));
+    }
+    if (isDes(algorithmId)) {
+      if (toHex(fixDesParity(key)) !== toHex(key)) {
+        return error('The key has wrong DES parity. "Fix DES parity" under Tools corrects it.');
+      }
+      if (WEAK_DES_KEYS.has(toHex(key))) return warning("This key is cryptographically weak.");
+    }
+    if (GUESSABLE_KEYS.has(toHex(key))) return warning("This key is easy to guess.");
+    if (sln === 0) return warning("SLN 0 is valid, but some equipment has trouble with it.");
+    if (sln <= 4095 && isKek) return warning("This SLN is in the range for TEKs, but the key type is KEK.");
+    if (sln >= 4096 && sln < FIRST_KEK_SLN) {
+      return warning("This SLN is valid, but its crypto group is neither 0 nor 15, and some equipment has trouble with that.");
+    }
+    if (isKekSln(sln) && !isKek) return warning("This SLN is in the range for KEKs, but the key type is TEK.");
+    return { level: "ok", message: "" };
+  }
+  function generateKey(algorithmId) {
+    const algorithm = ALGORITHMS.find((a) => a.id === algorithmId);
+    if (!algorithm) throw new Error(`Can't generate a key for algorithm 0x${hex(algorithmId)}`);
+    const key = crypto.getRandomValues(new Uint8Array(algorithm.length));
+    return isDes(algorithmId) ? fixDesParity(key) : key;
+  }
+
+  // src/core/emulator.js
+  var KEY_SIGNATURE = 0;
+  var INVALID_MESSAGE_ID = 3;
+  async function runEmulator(adapter, { signal, onKey, log: log2 = () => {
+  }, timeoutMs }) {
+    const wire = new ThreeWire(adapter, log2, timeoutMs);
+    await adapter.prepare();
+    log2("Waiting for a key loader");
+    while (!signal.aborted) {
+      try {
+        if (await adapter.getByte(0, signal) !== KEY_SIGNATURE) continue;
+        if (await adapter.getByte(wire.timeoutMs, signal) !== OPCODE.READY_REQUEST) continue;
+        log2("A key loader connected");
+        await adapter.sendByte(OPCODE.READY_MR);
+        await serve(wire, onKey, log2, signal);
+      } catch (error2) {
+        if (error2 instanceof CancelledError) return;
+        if (error2.name !== "TimeoutError" || error2.message === "The shield didn't answer") throw error2;
+        log2(`Session ended early: ${error2.message}`);
+      }
+    }
+  }
+  async function serve(wire, onKey, log2, signal) {
+    const { adapter } = wire;
+    for (; ; ) {
+      const opcode = await adapter.getByte(wire.timeoutMs, signal);
+      if (opcode === OPCODE.TRANSFER_DONE) {
+        await adapter.sendByte(OPCODE.TRANSFER_DONE);
+        if (await adapter.getByte(wire.timeoutMs, signal) !== OPCODE.DISCONNECT) return;
+        await adapter.sendByte(OPCODE.DISCONNECT_ACK);
+        log2("The key loader finished");
+        return;
+      }
+      if (opcode !== OPCODE.KMM) {
+        log2(`Unexpected byte from the key loader (0x${hex(opcode)})`);
+        return;
+      }
+      let bytes;
+      try {
+        bytes = await wire.receiveKmm();
+      } catch (error2) {
+        if (error2 instanceof CancelledError) throw error2;
+        log2(error2.message);
+        return;
+      }
+      const answer = reply(bytes, onKey);
+      if (answer) await wire.sendKmm(answer);
+    }
+  }
+  function reply(bytes, onKey) {
+    let message;
+    try {
+      message = parseKmm(bytes);
+    } catch {
+      message = null;
+    }
+    if (message && message.id === MESSAGE.INVENTORY_COMMAND) {
+      if (message.type === INVENTORY.ACTIVE_KEYSET_IDS) return activeKeysetIdsResponse([]);
+      if (message.type === INVENTORY.RSI_ITEMS) return rsiItemsResponse([{ rsi: 0, messageNumber: 0 }]);
+    }
+    if (message && message.id === MESSAGE.MODIFY_KEY_COMMAND) {
+      for (const key of message.keys) onKey({ ...key, keysetId: message.keysetId, algorithmId: message.algorithmId });
+      return rekeyAck(message.id, message.keys.map((k) => ({ algorithmId: message.algorithmId, keyId: k.keyId, status: 0 })));
+    }
+    return bytes.length ? negativeAck(bytes[0], INVALID_MESSAGE_ID) : null;
+  }
+
+  // src/ui/keyform.js
+  var resolveType = (type, sln) => type === "auto" ? isKekSln(sln) : type === "kek";
+  function slotFields() {
+    const keyset = numberPair({ digits: 2 });
+    const active = h("input", { type: "checkbox", checked: true, onchange: () => setActive(active.checked) });
+    const setActive = (on) => {
+      active.checked = on;
+      keyset.enable(!on);
+      if (on) keyset.set(null);
+    };
+    const typeHint = h("span", { class: "hint" });
+    const type = h(
+      "select",
+      { onchange: () => showType() },
+      h("option", { value: "auto" }, "Auto"),
+      h("option", { value: "tek" }, "TEK (traffic key)"),
+      h("option", { value: "kek" }, "KEK (key encryption key)")
+    );
+    const sln = numberPair({ onchange: () => showType() });
+    function showType() {
+      const known = sln && !Number.isNaN(sln.get());
+      typeHint.textContent = type.value === "auto" && known ? `This SLN makes it a ${resolveType("auto", sln.get()) ? "KEK" : "TEK"}` : "";
+    }
+    setActive(true);
+    return {
+      elements: [
+        field("Keyset ID", h("div", { class: "inline" }, keyset.element, h("label", { class: "check" }, active, "Active keyset"))),
+        field("SLN / CKR", sln.element),
+        field("Key type", h("div", { class: "inline" }, type, typeHint))
+      ],
+      set(k) {
+        setActive(k.activeKeyset);
+        if (!k.activeKeyset) keyset.set(k.keysetId);
+        type.value = k.type;
+        sln.set(k.sln);
+      },
+      read() {
+        if (!active.checked && Number.isNaN(keyset.get())) throw new Error('Enter a keyset ID, or tick "Active keyset"');
+        if (Number.isNaN(sln.get())) throw new Error("Enter an SLN");
+        if (sln.get() > 65535) throw new Error("SLN must be from 0 to 65535 (hex 0000 to FFFF)");
+        if (!active.checked && (keyset.get() < 1 || keyset.get() > 255)) throw new Error("Keyset ID must be from 1 to 255 (hex 01 to FF)");
+        return { activeKeyset: active.checked, keysetId: active.checked ? 1 : keyset.get(), sln: sln.get(), type: type.value };
+      }
+    };
+  }
+  function keyFields() {
+    const slot = slotFields();
+    const keyId = numberPair();
+    const otherAlgorithm = numberPair({ digits: 2 });
+    const algorithm = h(
+      "select",
+      { onchange: () => showOther() },
+      ALGORITHMS.map((a) => h("option", { value: a.id }, a.name)),
+      h("option", { value: "other" }, "Other")
+    );
+    const showOther = () => {
+      otherAlgorithm.element.hidden = algorithm.value !== "other";
+    };
+    const algorithmId = () => algorithm.value === "other" ? otherAlgorithm.get() : Number(algorithm.value);
+    const secret = secretBox({ placeholder: "Hex digits" });
+    const problem = h("p", { class: "problem", role: "alert" });
+    const generate = h("button", {
+      type: "button",
+      class: "plain",
+      onclick: () => {
+        problem.textContent = "";
+        try {
+          secret.input.value = toHex(generateKey(algorithmId()));
+        } catch {
+          problem.textContent = "Keys can be generated for AES-256, DES and ADP only";
+        }
+      }
+    }, "Generate");
+    showOther();
+    return {
+      elements: [
+        ...slot.elements,
+        field("Key ID", keyId.element),
+        field("Algorithm", h("div", { class: "inline" }, algorithm, otherAlgorithm.element)),
+        field("Key", h("div", { class: "inline" }, secret.input, secret.toggle, generate)),
+        problem
+      ],
+      set(k) {
+        slot.set(k);
+        keyId.set(k.keyId);
+        const known = ALGORITHMS.some((a) => a.id === k.algorithmId);
+        algorithm.value = known ? String(k.algorithmId) : "other";
+        otherAlgorithm.set(known ? null : k.algorithmId);
+        showOther();
+        secret.input.value = k.key;
+      },
+      /** Reads and checks the fields. Asks about anything odd; gives null if the answer is no. */
+      async read() {
+        const k = slot.read();
+        if (Number.isNaN(keyId.get())) throw new Error("Enter a key ID");
+        if (Number.isNaN(algorithmId())) throw new Error("Enter an algorithm ID");
+        const key = fromHex(secret.input.value);
+        const isKek = resolveType(k.type, k.sln);
+        const result = { ...k, keyId: keyId.get(), algorithmId: algorithmId(), key: toHex(key) };
+        const { level, message } = validateKey({ ...result, isKek, key });
+        if (level === "error") throw new Error(message);
+        if (level === "warning") {
+          const go2 = await ask({ title: "Check this key", body: h("p", {}, message), buttons: [["Go back", null, "plain"], ["Use it anyway", true, "main"]] });
+          if (!go2) return null;
+        }
+        return result;
+      }
+    };
+  }
+  var toLoad = (k) => ({
+    useActiveKeyset: k.activeKeyset,
+    keysetId: k.keysetId,
+    sln: k.sln,
+    isKek: resolveType(k.type, k.sln),
+    keyId: k.keyId,
+    algorithmId: k.algorithmId,
+    key: fromHex(k.key)
+  });
+
+  // src/core/container.js
+  var XMLENC = "http://www.w3.org/2001/04/xmlenc#";
+  var AES256_CBC = `${XMLENC}aes256-cbc`;
+  var NEW_FILE = { hash: "SHA512", iterations: 1e5, saltLength: 32, keyLength: 32 };
+  var MAX_ITERATIONS = 1e7;
+  var MAX_XML_BYTES = 64 * 1024 * 1024;
+  var emptyContents = () => ({ keys: [], nextKeyNumber: 1, groups: [], nextGroupNumber: 1 });
+  var toBase64 = (bytes) => {
+    let text = "";
+    for (const b of bytes) text += String.fromCharCode(b);
+    return btoa(text);
+  };
+  var fromBase64 = (text) => Uint8Array.from(atob(text.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+  var pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  var escapeXml = (text) => String(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\r/g, "&#xD;");
+  function parseXml(text, what) {
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    if (doc.getElementsByTagName("parsererror").length) throw new Error(`${what} is damaged`);
+    return doc.documentElement;
+  }
+  var child = (element, name) => {
+    const found = Array.from(element ? element.children : []).find((c) => c.localName === name);
+    if (!found) throw new Error(`The key file has no ${name}`);
+    return found;
+  };
+  var textOf = (element, name) => child(element, name).textContent;
+  var integerOf = (element, name) => {
+    const text = textOf(element, name).trim();
+    if (!/^\d{1,9}$/.test(text)) throw new Error(`The key file has a wrong ${name}`);
+    return Number(text);
+  };
+  var booleanOf = (element, name) => /^(true|1)$/.test(textOf(element, name).trim());
+  function checkVersion(element, name) {
+    if (element.localName !== name) throw new Error("This isn't a KFDtool key file");
+    const major = (element.getAttribute("version") || "").split(".")[0];
+    if (major !== "1") throw new Error("This key file was made by a newer version of KFDtool");
+  }
+  async function encryptCbc(key, plain) {
+    const iv = crypto.getRandomValues(new Uint8Array(16));
+    return concat(iv, new Uint8Array(await crypto.subtle.encrypt({ name: "AES-CBC", iv }, key, plain)));
+  }
+  async function decryptCbc(key, data) {
+    if (data.length < 32 || data.length % 16) throw new Error("The key file is damaged");
+    const iv = data.slice(0, 16);
+    const cipher = data.slice(16);
+    const extra = new Uint8Array(await crypto.subtle.encrypt(
+      { name: "AES-CBC", iv: cipher.slice(-16) },
+      key,
+      new Uint8Array(0)
+    ));
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-CBC", iv }, key, concat(cipher, extra)));
+    const padding = plain[plain.length - 1];
+    if (padding < 1 || padding > 16) throw new Error("padding");
+    return plain.slice(0, plain.length - padding);
+  }
+  async function deriveKey(password, { hash, salt, iterations, keyLength }) {
+    if (hash !== "SHA512" || keyLength !== 32 || iterations < 1 || iterations > MAX_ITERATIONS || !salt.length) {
+      throw new Error("The key file uses password settings that this page doesn't support");
+    }
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", hash: "SHA-512", salt, iterations },
+      material,
+      { name: "AES-CBC", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+  async function createLock(password) {
+    const { hash, iterations, keyLength, saltLength } = NEW_FILE;
+    const settings = { hash, iterations, keyLength, salt: crypto.getRandomValues(new Uint8Array(saltLength)) };
+    return { ...settings, key: await deriveKey(password, settings) };
+  }
+  var tag = (name, value) => `<${name}>${escapeXml(value)}</${name}>`;
+  function contentsToXml({ keys, nextKeyNumber, groups, nextGroupNumber }) {
+    const keyXml = keys.map((k) => `<KeyItem>${[
+      tag("Id", k.id),
+      tag("Name", k.name),
+      tag("ActiveKeyset", k.activeKeyset),
+      tag("KeysetId", k.keysetId),
+      tag("Sln", k.sln),
+      tag("KeyTypeAuto", k.type === "auto"),
+      tag("KeyTypeTek", k.type === "tek"),
+      tag("KeyTypeKek", k.type === "kek"),
+      tag("KeyId", k.keyId),
+      tag("AlgorithmId", k.algorithmId),
+      tag("Key", k.key)
+    ].join("")}</KeyItem>`).join("");
+    const groupXml = groups.map((g) => `<GroupItem>${tag("Id", g.id)}${tag("Name", g.name)}<Keys>${g.keys.map((id) => tag("int", id)).join("")}</Keys></GroupItem>`).join("");
+    return `<InnerContainer version="1.0"><Keys>${keyXml}</Keys>${tag("NextKeyNumber", nextKeyNumber)}<Groups>${groupXml}</Groups>${tag("NextGroupNumber", nextGroupNumber)}</InnerContainer>`;
+  }
+  function contentsFromXml(text) {
+    const root = parseXml(text, "The key file");
+    checkVersion(root, "InnerContainer");
+    const keys = Array.from(child(root, "Keys").children, (k) => {
+      const type = ["Auto", "Tek", "Kek"].find((t) => booleanOf(k, `KeyType${t}`));
+      if (!type) throw new Error("A key in the key file has no key type");
+      return {
+        id: integerOf(k, "Id"),
+        name: textOf(k, "Name"),
+        activeKeyset: booleanOf(k, "ActiveKeyset"),
+        keysetId: integerOf(k, "KeysetId"),
+        sln: integerOf(k, "Sln"),
+        type: type.toLowerCase(),
+        keyId: integerOf(k, "KeyId"),
+        algorithmId: integerOf(k, "AlgorithmId"),
+        key: textOf(k, "Key")
+      };
+    });
+    const groups = Array.from(child(root, "Groups").children, (g) => ({
+      id: integerOf(g, "Id"),
+      name: textOf(g, "Name"),
+      keys: Array.from(child(g, "Keys").children, (id) => Number(id.textContent))
+    }));
+    return {
+      keys,
+      groups,
+      nextKeyNumber: integerOf(root, "NextKeyNumber"),
+      nextGroupNumber: integerOf(root, "NextGroupNumber")
+    };
+  }
+  async function writeKeyFile(lock, contents) {
+    const cipher = await encryptCbc(lock.key, new TextEncoder().encode(contentsToXml(contents)));
+    const xml = new TextEncoder().encode(
+      '<?xml version="1.0" encoding="UTF-8"?><OuterContainer version="1.0"><KeyDerivation>' + tag("DerivationAlgorithm", "PBKDF2") + tag("HashAlgorithm", lock.hash) + tag("Salt", toBase64(lock.salt)) + tag("IterationCount", lock.iterations) + tag("KeyLength", lock.keyLength) + `</KeyDerivation><EncryptedData Type="${XMLENC}Element" xmlns="${XMLENC}"><EncryptionMethod Algorithm="${AES256_CBC}" /><CipherData>${tag("CipherValue", toBase64(cipher))}</CipherData></EncryptedData></OuterContainer>`
+    );
+    const length = new Uint8Array(4);
+    new DataView(length.buffer).setInt32(0, xml.length, true);
+    return concat(length, await pipe(xml, new CompressionStream("gzip")));
+  }
+  async function readKeyFile(bytes, password) {
+    let xml;
+    try {
+      if (new DataView(bytes.buffer, bytes.byteOffset).getInt32(0, true) > MAX_XML_BYTES) throw new Error("size");
+      xml = new TextDecoder().decode(await pipe(bytes.slice(4), new DecompressionStream("gzip")));
+    } catch {
+      throw new Error("This isn't a KFDtool key file, or it's damaged");
+    }
+    const root = parseXml(xml, "The key file");
+    checkVersion(root, "OuterContainer");
+    const derivation = child(root, "KeyDerivation");
+    if (textOf(derivation, "DerivationAlgorithm") !== "PBKDF2") {
+      throw new Error("The key file uses password settings that this page doesn't support");
+    }
+    const lock = {
+      hash: textOf(derivation, "HashAlgorithm"),
+      salt: fromBase64(textOf(derivation, "Salt")),
+      iterations: integerOf(derivation, "IterationCount"),
+      keyLength: integerOf(derivation, "KeyLength")
+    };
+    lock.key = await deriveKey(password, lock);
+    const encrypted = child(root, "EncryptedData");
+    if (child(encrypted, "EncryptionMethod").getAttribute("Algorithm") !== AES256_CBC) {
+      throw new Error("The key file uses encryption that this page doesn't support");
+    }
+    const cipher = fromBase64(textOf(child(encrypted, "CipherData"), "CipherValue"));
+    let inner;
+    try {
+      inner = new TextDecoder("utf-8", { fatal: true }).decode(await decryptCbc(lock.key, cipher));
+      if (!inner.includes("<InnerContainer")) throw new Error("contents");
+    } catch {
+      throw new Error("The password is wrong, or the key file is damaged");
+    }
+    return { lock, contents: contentsFromXml(inner) };
+  }
+
+  // src/ui/files.js
+  var TYPES = [{ description: "Encrypted key container", accept: { "application/octet-stream": [".ekc"] } }];
+  function markDirty() {
+    state.file.dirty = true;
+    changed();
+  }
+  function newPassword(title, label) {
+    const first = secretBox();
+    const second = secretBox();
+    let weakAccepted = "";
+    return ask({
+      title,
+      body: [
+        field("Password", h("div", { class: "inline" }, first.input, first.toggle)),
+        field("Password again", h("div", { class: "inline" }, second.input, second.toggle)),
+        h("p", { class: "hint" }, "There's no way to open the file without it.")
+      ],
+      buttons: [["Cancel", null, "plain"], [label, true, "main"]],
+      check() {
+        const password = first.input.value;
+        if (!password) return "Enter a password";
+        if (password !== second.input.value) return "The two passwords don't match";
+        if (password.length < 16 && weakAccepted !== password) {
+          weakAccepted = password;
+          return `That's shorter than 16 characters, which makes it easier to guess. Press ${label} again to use it anyway.`;
+        }
+        return "";
+      }
+    }).then((ok) => ok ? first.input.value : null);
+  }
+  async function closeFile() {
+    if (!state.file) return true;
+    if (state.file.dirty) {
+      const answer = await ask({
+        title: "Save the key file first?",
+        body: h("p", {}, "It has changes that aren't saved."),
+        buttons: [["Cancel", null, "plain"], ["Don't save", "drop", "plain"], ["Save", "save", "main"]]
+      });
+      if (!answer || answer === "save" && !await saveFile()) return false;
+    }
+    state.file = null;
+    changed();
+    return true;
+  }
+  async function createFile() {
+    if (!await closeFile()) return;
+    const password = await newPassword("New key file", "Create");
+    if (!password) return;
+    state.file = { lock: await createLock(password), contents: emptyContents(), handle: null, name: "keys.ekc", dirty: true };
+    changed();
+  }
+  async function pickFile() {
+    if (window.showOpenFilePicker) {
+      try {
+        const [handle] = await window.showOpenFilePicker({ types: TYPES });
+        return { handle, file: await handle.getFile() };
+      } catch (error2) {
+        if (error2.name === "AbortError") return null;
+        throw error2;
+      }
+    }
+    return new Promise((resolve) => {
+      const input = h("input", { type: "file", accept: ".ekc", onchange: () => resolve({ handle: null, file: input.files[0] }) });
+      input.addEventListener("cancel", () => resolve(null));
+      input.click();
+    });
+  }
+  async function openFile() {
+    if (!await closeFile()) return;
+    const picked = await pickFile();
+    if (!picked) return;
+    const bytes = new Uint8Array(await picked.file.arrayBuffer());
+    const secret = secretBox();
+    let opened = null;
+    await ask({
+      title: `Open ${picked.file.name}`,
+      body: field("Password", h("div", { class: "inline" }, secret.input, secret.toggle)),
+      buttons: [["Cancel", null, "plain"], ["Open", true, "main"]],
+      async check() {
+        try {
+          opened = await readKeyFile(bytes, secret.input.value);
+          return "";
+        } catch (error2) {
+          return error2.message;
+        }
+      }
+    });
+    if (!opened) return;
+    state.file = { ...opened, handle: picked.handle, name: picked.file.name, dirty: false };
+    log(`Opened a key file with ${opened.contents.keys.length} keys`);
+    changed();
+  }
+  async function saveFile({ asNew = false } = {}) {
+    const { file } = state;
+    let { handle } = file;
+    if ((asNew || !handle) && window.showSaveFilePicker) {
+      try {
+        handle = await window.showSaveFilePicker({ suggestedName: file.name, types: TYPES });
+      } catch (error2) {
+        if (error2.name === "AbortError") return false;
+        throw error2;
+      }
+    }
+    const bytes = await writeKeyFile(file.lock, file.contents);
+    if (handle) {
+      const stream = await handle.createWritable();
+      await stream.write(bytes);
+      await stream.close();
+      const saved = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      if (saved.length !== bytes.length || saved.some((b, i) => b !== bytes[i])) {
+        throw new Error("The file on disk isn't what was saved. Save it again somewhere else.");
+      }
+      file.handle = handle;
+      file.name = handle.name;
+    } else {
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+      h("a", { href: url, download: file.name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1e4);
+    }
+    file.dirty = false;
+    log("Saved the key file");
+    changed();
+    return true;
+  }
+  async function changePassword() {
+    const password = await newPassword("Change password", "Change");
+    if (!password) return false;
+    state.file.lock = await createLock(password);
+    markDirty();
+    return true;
+  }
+
+  // src/ui/screens.js
+  var both = (n, width) => `${n} (0x${hex(n, width)})`;
+  var plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  var heading = (title, text) => [h("h2", {}, title), text ? h("p", { class: "lead" }, text) : null];
+  function outcome() {
+    const element = h("div", { class: "outcome", role: "status" });
+    const show = (kind, text, extra = []) => element.replaceChildren(h("div", { class: `note ${kind}` }, h("p", {}, text), ...extra.map((t) => h("p", {}, t))));
+    return {
+      element,
+      clear: () => element.replaceChildren(),
+      busy: (text) => show("busy", text),
+      good: (text, warnings) => show(warnings && warnings.length ? "warn" : "good", text, warnings),
+      bad: (error2) => show("bad", error2.message || String(error2))
+    };
+  }
+  async function run(out, what, job, done) {
+    out.busy(`${what}…`);
+    try {
+      const { value, warnings } = await withShield(what, job, {
+        progress: (n, total) => out.busy(total > 1 ? `${what}: ${n} of ${total} done…` : `${what}…`)
+      });
+      const text = done(value);
+      if (text) out.good(text, warnings);
+      else out.clear();
+      return true;
+    } catch (error2) {
+      out.bad(error2);
+      return false;
+    }
+  }
+  var shieldButton = (label, onclick, kind = "main") => h("button", { type: "button", class: kind, "data-shield": true, onclick }, label);
+  function loadKey() {
+    const fields = keyFields();
+    const out = outcome();
+    const load = async () => {
+      let key;
+      try {
+        key = await fields.read();
+      } catch (error2) {
+        out.bad(error2);
+        return;
+      }
+      if (!key) return;
+      await run(
+        out,
+        "Loading the key",
+        (r) => r.loadKeys([toLoad(key)]),
+        () => `The radio accepted the key: SLN ${both(key.sln, 4)}, key ID ${both(key.keyId, 4)}, ${algorithmName(key.algorithmId)}.`
+      );
+    };
+    return [
+      ...heading("Load a key", "Sends one key to the radio. The key stays in this box until you leave the screen."),
+      ...fields.elements,
+      h("div", { class: "actions" }, shieldButton("Load key", load)),
+      out.element
+    ];
+  }
+  function loadMany() {
+    const start = heading("Load from key file", "Sends the keys and groups you tick to the radio.");
+    if (!state.file) return [...start, ...noFile()];
+    const { keys, groups } = state.file.contents;
+    if (!keys.length) return [...start, h("p", { class: "empty" }, 'This key file has no keys yet. Add some under "Edit key file".')];
+    const out = outcome();
+    const boxes = /* @__PURE__ */ new Map();
+    const tick = (item, name, detail) => {
+      const box = h("input", { type: "checkbox", onchange: count });
+      boxes.set(item, box);
+      return h("label", { class: "pick" }, box, h("span", {}, name), h("span", { class: "hint" }, detail));
+    };
+    const chosen = () => {
+      const ids = new Set(keys.filter((k) => boxes.get(k).checked).map((k) => k.id));
+      groups.filter((g) => boxes.get(g).checked).forEach((g) => g.keys.forEach((id) => ids.add(id)));
+      return keys.filter((k) => ids.has(k.id));
+    };
+    const keks = keys.filter((k) => resolveType(k.type, k.sln) && k.algorithmId === 132);
+    const kek = h(
+      "select",
+      {},
+      h("option", { value: "" }, "None: send the keys as they are"),
+      keks.map((k) => h("option", { value: k.id }, k.name))
+    );
+    const button = shieldButton("Load keys", async () => {
+      const picked = chosen();
+      const wrapping = keks.find((k) => String(k.id) === kek.value);
+      let list;
+      try {
+        if (!picked.length) throw new Error("Tick at least one key or group");
+        list = picked.map(toLoad);
+      } catch (error2) {
+        out.bad(error2);
+        return;
+      }
+      await run(
+        out,
+        "Loading keys",
+        (r) => r.loadKeys(list, wrapping ? toLoad(wrapping) : null),
+        (n) => `The radio accepted ${plural(n, "key")}.`
+      );
+    });
+    function count() {
+      button.textContent = chosen().length ? `Load ${plural(chosen().length, "key")}` : "Load keys";
+    }
+    return [
+      ...start,
+      groups.length ? h("fieldset", {}, h("legend", {}, "Groups"), groups.map((g) => tick(g, g.name, plural(g.keys.length, "key")))) : null,
+      h("fieldset", {}, h("legend", {}, "Keys"), keys.map((k) => tick(k, k.name, `SLN ${k.sln}, ${algorithmName(k.algorithmId)}`))),
+      field("Encrypt with KEK", kek, "The radio must already hold this KEK. AES-256 KEKs from the key file are listed here."),
+      h("div", { class: "actions" }, button),
+      out.element
+    ];
+  }
+  function eraseKey() {
+    const fields = slotFields();
+    const out = outcome();
+    const erase = async () => {
+      let slot;
+      try {
+        slot = fields.read();
+      } catch (error2) {
+        out.bad(error2);
+        return;
+      }
+      await run(out, "Erasing the key", (r) => r.eraseKeys([{
+        useActiveKeyset: slot.activeKeyset,
+        keysetId: slot.keysetId,
+        sln: slot.sln,
+        isKek: resolveType(slot.type, slot.sln)
+      }]), () => `The radio erased the key at SLN ${both(slot.sln, 4)}.`);
+    };
+    return [
+      ...heading("Erase a key", "Removes one key from the radio."),
+      ...fields.elements,
+      h("div", { class: "actions" }, shieldButton("Erase key", erase, "danger")),
+      out.element
+    ];
+  }
+  function eraseAll() {
+    const out = outcome();
+    const erase = async () => {
+      if (!await confirmBox("Erase all keys?", "This removes every key from the radio. It can't be undone.", "Erase all keys", "danger")) return;
+      await run(out, "Erasing all keys", (r) => r.eraseAllKeys(), () => "The radio erased all its keys.");
+    };
+    return [
+      ...heading("Erase all keys", "Removes every key from the radio at once."),
+      h("div", { class: "actions" }, shieldButton("Erase all keys", erase, "danger")),
+      out.element
+    ];
+  }
+  function listKeys() {
+    const out = outcome();
+    const list = h("div");
+    const read = () => {
+      list.replaceChildren();
+      return run(out, "Reading the key list", (r) => r.listKeys(), (keys) => {
+        list.replaceChildren(table(
+          ["Keyset", "SLN / CKR", "Key ID", "Algorithm"],
+          keys.map((k) => [String(k.keysetId), both(k.sln, 4), both(k.keyId, 4), `${algorithmName(k.algorithmId)} (0x${hex(k.algorithmId)})`]),
+          "The radio has no keys."
+        ));
+        return keys.length ? `The radio has ${plural(keys.length, "key")}.` : "";
+      });
+    };
+    return [
+      ...heading("Keys in the radio", "Shows which keys the radio holds. A radio never gives the keys themselves back."),
+      h("div", { class: "actions" }, shieldButton("Read key list", read)),
+      out.element,
+      list
+    ];
+  }
+  function keysets() {
+    const out = outcome();
+    const list = h("div");
+    const read = () => {
+      list.replaceChildren();
+      return run(out, "Reading the keysets", (r) => r.listKeysets(), (sets) => {
+        list.replaceChildren(table(
+          ["Keyset", "Name", "Type", "Activation time"],
+          sets.map((k) => [String(k.keysetId), k.name, k.type, k.activation || "None"]),
+          "The radio listed no keysets."
+        ));
+        return sets.length ? `The radio has ${plural(sets.length, "keyset")}.` : "";
+      });
+    };
+    const from = numberPair({ digits: 2 });
+    const to = numberPair({ digits: 2 });
+    const change = () => run(
+      out,
+      "Changing the active keyset",
+      (r) => r.activateKeyset(from.get(), to.get()),
+      (c) => `Keyset ${c.activated} is active, and keyset ${c.superseded} is retired.`
+    );
+    return [
+      ...heading("Keysets", "Shows the keysets in the radio, and changes which one is active."),
+      h("div", { class: "actions" }, shieldButton("Read keysets", read)),
+      list,
+      h("h3", {}, "Change the active keyset"),
+      field("Retire keyset", from.element),
+      field("Activate keyset", to.element),
+      h("div", { class: "actions" }, shieldButton("Change keyset", change)),
+      out.element
+    ];
+  }
+  var GROUP_RSI = 9999999;
+  var MAX_RSI = 16777214;
+  function rsis() {
+    const out = outcome();
+    const list = h("div");
+    const show = (items) => list.replaceChildren(table(["RSI", "Kind", "Message number", ""], items.map((i) => [
+      both(i.rsi, 6),
+      i.rsi > GROUP_RSI ? "Group" : "Individual",
+      both(i.messageNumber, 4),
+      h("div", { class: "row-actions" }, shieldButton("Change", () => edit(i), "plain"), shieldButton("Delete", () => remove(i), "plain"))
+    ]), "The radio listed no RSIs."));
+    const read = () => run(out, "Reading the RSIs", (r) => r.listRsis(), (items) => {
+      show(items);
+      return "";
+    });
+    const apply = (what, oldRsi, newRsi, mn, text) => run(out, what, async (r) => {
+      await r.changeRsi(oldRsi, newRsi, mn);
+      return r.listRsis();
+    }, (items) => {
+      show(items);
+      return text;
+    });
+    async function edit(item) {
+      const rsi = numberPair({ value: item ? item.rsi : null, digits: 6 });
+      const mn = numberPair({ value: item ? item.messageNumber : 0 });
+      const ok = await ask({
+        title: item ? `Change RSI ${item.rsi}` : "Add an RSI",
+        body: [field("New RSI", rsi.element, `1 to ${GROUP_RSI - 1} for a single radio, ${GROUP_RSI + 1} to ${MAX_RSI} for a group`), field("Message number", mn.element)],
+        buttons: [["Cancel", null, "plain"], [item ? "Change" : "Add", true, "main"]],
+        check() {
+          const v = rsi.get();
+          if (!(v >= 1 && v <= MAX_RSI) || v === GROUP_RSI) return `RSI must be from 1 to ${MAX_RSI}, and not ${GROUP_RSI}`;
+          if (item && item.rsi > GROUP_RSI !== v > GROUP_RSI) return "An individual RSI can't become a group RSI, or the other way round";
+          if (!(mn.get() >= 0 && mn.get() <= 65535)) return "Message number must be from 0 to 65535";
+          return "";
+        }
+      });
+      if (ok) await apply(item ? "Changing the RSI" : "Adding the RSI", item ? item.rsi : 0, rsi.get(), mn.get(), `The radio accepted RSI ${rsi.get()}.`);
+    }
+    async function remove(item) {
+      if (await confirmBox(`Delete RSI ${item.rsi}?`, "The radio will no longer answer to it for over-the-air rekeying.", "Delete", "danger")) {
+        await apply("Deleting the RSI", item.rsi, 0, item.messageNumber, `The radio deleted RSI ${item.rsi}.`);
+      }
+    }
+    return [
+      ...heading("RSI configuration", "The radio's addresses for over-the-air rekeying."),
+      h("div", { class: "actions" }, shieldButton("Read RSIs", read), shieldButton("Add an RSI", () => edit(null), "plain")),
+      out.element,
+      list
+    ];
+  }
+  function kmf() {
+    const out = outcome();
+    const rsi = numberPair({ digits: 6 });
+    const mnp = numberPair();
+    const read = () => run(
+      out,
+      "Reading the KMF settings",
+      async (r) => [await r.readKmfRsi(), await r.readMnp()],
+      ([a, b]) => {
+        rsi.set(a);
+        mnp.set(b);
+        return "These are the settings in the radio.";
+      }
+    );
+    const save = async () => {
+      if (!(rsi.get() >= 1 && rsi.get() <= 9999999)) {
+        out.bad("KMF RSI must be from 1 to 9999999");
+        return;
+      }
+      if (!(mnp.get() >= 0 && mnp.get() <= 65535)) {
+        out.bad("Message number period must be from 0 to 65535");
+        return;
+      }
+      await run(
+        out,
+        "Setting the KMF",
+        (r) => r.loadKmfConfig(rsi.get(), mnp.get()),
+        (c) => `The radio accepted the settings (RSI ${c.rsi}, message number ${c.messageNumber}).`
+      );
+    };
+    return [
+      ...heading("KMF configuration", "The key management facility that the radio takes over-the-air rekeying from."),
+      field("KMF RSI", rsi.element),
+      field("Message number period", mnp.element),
+      h("div", { class: "actions" }, shieldButton("Read from radio", read, "plain"), shieldButton("Write to radio", save)),
+      out.element
+    ];
+  }
+  var noFile = () => [
+    h("p", { class: "empty" }, "No key file is open."),
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { type: "button", class: "main", onclick: () => attempt(openFile) }, "Open key file"),
+      h("button", { type: "button", class: "plain", onclick: () => attempt(createFile) }, "New key file")
+    )
+  ];
+  async function attempt(action) {
+    try {
+      return await action();
+    } catch (error2) {
+      log(error2.message);
+      await ask({ title: "That didn't work", body: h("p", {}, error2.message), buttons: [["OK", true, "main"]] });
+      return false;
+    }
+  }
+  function uniqueName(items, item, name) {
+    if (!name) throw new Error("Enter a name");
+    if (items.some((other) => other !== item && other.name === name)) throw new Error("Another one already has that name");
+    return name;
+  }
+  function editFile() {
+    const start = heading("Edit key file", "Key files (.ekc) are encrypted, and the Windows KFDtool can open them too.");
+    if (!state.file) return [...start, ...noFile()];
+    const { contents } = state.file;
+    const editor = h("section", { class: "editor" });
+    const list = h("div", { class: "items" });
+    let selected = null;
+    const row = (item, detail) => h("button", {
+      type: "button",
+      class: `item${item === selected ? " on" : ""}`,
+      "aria-pressed": String(item === selected),
+      onclick: () => {
+        selected = item;
+        draw();
+      }
+    }, h("span", {}, item.name), h("span", { class: "hint" }, detail));
+    function draw() {
+      list.replaceChildren(
+        h("h3", {}, "Keys"),
+        ...contents.keys.map((k) => row(k, `SLN ${k.sln}, ${algorithmName(k.algorithmId)}`)),
+        h("button", { type: "button", class: "plain", onclick: addKey }, "Add a key"),
+        h("h3", {}, "Groups"),
+        ...contents.groups.map((g) => row(g, plural(g.keys.length, "key"))),
+        h("button", { type: "button", class: "plain", onclick: addGroup }, "Add a group")
+      );
+      editor.replaceChildren(...(selected ? editItem(selected) : [h("p", { class: "empty" }, "Pick a key or group to change it.")]).filter(Boolean));
+    }
+    function addKey() {
+      const n = contents.nextKeyNumber++;
+      selected = { id: n, name: `Key ${n}`, activeKeyset: true, keysetId: 1, sln: 1, type: "auto", keyId: 1, algorithmId: 132, key: toHex(generateKey(132)) };
+      contents.keys.push(selected);
+      markDirty();
+      draw();
+    }
+    function addGroup() {
+      const n = contents.nextGroupNumber++;
+      selected = { id: n, name: `Group ${n}`, keys: [] };
+      contents.groups.push(selected);
+      markDirty();
+      draw();
+    }
+    function move(items, item, by) {
+      const at = items.indexOf(item);
+      if (at + by < 0 || at + by >= items.length) return;
+      items.splice(at, 1);
+      items.splice(at + by, 0, item);
+      markDirty();
+      draw();
+    }
+    async function remove(items, item) {
+      if (!await confirmBox(`Delete ${item.name}?`, "It's gone from the file for good once you save.", "Delete", "danger")) return;
+      items.splice(items.indexOf(item), 1);
+      if (items === contents.keys) contents.groups.forEach((g) => {
+        g.keys = g.keys.filter((id) => id !== item.id);
+      });
+      selected = null;
+      markDirty();
+      draw();
+    }
+    function editItem(item) {
+      const isKey = contents.keys.includes(item);
+      const items = isKey ? contents.keys : contents.groups;
+      const out = outcome();
+      const name = h("input", { type: "text", autocomplete: "off", spellcheck: "false", value: item.name });
+      let body;
+      let read;
+      if (isKey) {
+        const fields = keyFields();
+        fields.set(item);
+        body = fields.elements;
+        read = () => fields.read();
+      } else {
+        const boxes = contents.keys.map((k) => [k.id, h("input", { type: "checkbox", checked: item.keys.includes(k.id) }), k.name]);
+        body = [h("fieldset", {}, h("legend", {}, "Keys in this group"), boxes.length ? boxes.map(([, box, label]) => h("label", { class: "pick" }, box, h("span", {}, label))) : h("p", { class: "empty" }, "The file has no keys yet."))];
+        read = async () => ({ keys: boxes.filter(([, box]) => box.checked).map(([id]) => id) });
+      }
+      const apply = async () => {
+        try {
+          const newName = uniqueName(items, item, name.value.trim());
+          const values = await read();
+          if (!values) return;
+          Object.assign(item, values, { name: newName });
+          markDirty();
+          draw();
+          editor.querySelector(".outcome").replaceChildren(h("div", { class: "note good" }, h("p", {}, "Changed. Save the key file to keep it.")));
+        } catch (error2) {
+          out.bad(error2);
+        }
+      };
+      return [
+        field("Name", name),
+        ...body,
+        h(
+          "div",
+          { class: "actions" },
+          h("button", { type: "button", class: "main", onclick: apply }, "Apply"),
+          h("button", { type: "button", class: "plain", onclick: () => move(items, item, -1) }, "Move up"),
+          h("button", { type: "button", class: "plain", onclick: () => move(items, item, 1) }, "Move down"),
+          h("button", { type: "button", class: "danger", onclick: () => remove(items, item) }, "Delete")
+        ),
+        out.element
+      ];
+    }
+    draw();
+    const fileButton = (label, action, kind = "plain") => h("button", { type: "button", class: kind, onclick: () => attempt(action) }, label);
+    return [...start, h(
+      "div",
+      { class: "actions" },
+      fileButton("Save", saveFile, "main"),
+      fileButton("Save as", () => saveFile({ asNew: true })),
+      fileButton("Change password", changePassword),
+      fileButton("Close", closeFile)
+    ), h("div", { class: "split" }, list, editor)];
+  }
+  function checkShield() {
+    const out = outcome();
+    const details = h("div");
+    const detect = () => run(
+      out,
+      "Looking for a radio",
+      (r) => r.detect(),
+      (kind) => kind === "kvl" ? "A key loader answered." : "The radio answered. You can load keys."
+    );
+    const test = async () => {
+      if (!await confirmBox("Unplug the radio first", "The self test needs the shield on its own, with no radio attached.", "It's unplugged")) return;
+      await run(out, "Testing the shield", async (_, adapter) => {
+        await adapter.prepare();
+        const fault = await adapter.selfTest();
+        if (fault) throw new Error(`The self test found a fault: ${fault}`);
+      }, () => "The shield passed its self test.");
+    };
+    const info = () => run(out, "Reading the shield", async (_, adapter) => {
+      await adapter.prepare();
+      return adapter.readInfo();
+    }, (i) => {
+      details.replaceChildren(h("dl", {}, [
+        ["Firmware", i.firmware],
+        ["Protocol", i.protocol],
+        ["Model", i.model],
+        ["Hardware revision", i.hardware],
+        ["Serial number", i.serial],
+        ["Unique ID", i.uniqueId]
+      ].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])));
+      return "";
+    });
+    return [
+      ...heading("Check shield and radio", "Start here with new hardware: detect the radio before you load a key."),
+      h("div", { class: "actions" }, shieldButton("Detect radio", detect), shieldButton("Self test", test, "plain"), shieldButton("Shield details", info, "plain")),
+      out.element,
+      details
+    ];
+  }
+  var emulator = null;
+  var emulatorRunning = () => emulator !== null;
+  function actAsRadio() {
+    const out = outcome();
+    const keys = [];
+    const showKeys = h("input", { type: "checkbox", onchange: () => draw() });
+    const list = h("div");
+    const stop = h("button", { type: "button", class: "plain", disabled: true, onclick: () => emulator.abort() }, "Stop");
+    const draw = () => list.replaceChildren(table(["Keyset", "SLN / CKR", "Key ID", "Algorithm", "Key"], keys.map((k) => [
+      String(k.keysetId),
+      both(k.sln, 4),
+      both(k.keyId, 4),
+      algorithmName(k.algorithmId),
+      h("code", {}, k.erase ? "Erase" : showKeys.checked ? toHex(k.key) : "•".repeat(12))
+    ]), "No keys have arrived yet."));
+    const start = async () => {
+      keys.length = 0;
+      draw();
+      emulator = new AbortController();
+      stop.disabled = false;
+      out.busy("Waiting for a key loader. Connect it to the shield and load keys as if this were a radio.");
+      try {
+        await withShield("Acting as a radio", (_, adapter) => runEmulator(adapter, { signal: emulator.signal, log, onKey: (k) => {
+          keys.push(k);
+          draw();
+        } }));
+        out.good(`Stopped. ${plural(keys.length, "key")} arrived.`);
+      } catch (error2) {
+        out.bad(error2);
+      } finally {
+        emulator = null;
+        stop.disabled = true;
+      }
+    };
+    draw();
+    return [
+      ...heading("Act as a radio", "Receives keys from another key loader, such as a KVL, and shows them."),
+      h("div", { class: "actions" }, shieldButton("Start", start), stop, h("label", { class: "check" }, showKeys, "Show keys")),
+      out.element,
+      list
+    ];
+  }
+  function desParity() {
+    const secret = secretBox({ placeholder: "16 hex digits" });
+    const out = outcome();
+    const fix = () => {
+      try {
+        const key = fromHex(secret.input.value);
+        if (!key.length || key.length % 8) throw new Error("A DES key has 8 bytes, which is 16 hex digits");
+        const fixed = toHex(fixDesParity(key));
+        const same = fixed === toHex(key);
+        secret.input.value = fixed;
+        out.good(same ? "The parity was already right." : "Fixed. Copy the key from the box.");
+      } catch (error2) {
+        out.bad(error2);
+      }
+    };
+    return [
+      ...heading("Fix DES parity", "Corrects the parity bit in each byte of a DES key."),
+      field("Key", h("div", { class: "inline" }, secret.input, secret.toggle)),
+      h("div", { class: "actions" }, h("button", { type: "button", class: "main", onclick: fix }, "Fix parity")),
+      out.element
+    ];
+  }
+  function showLog() {
+    const text = h("pre", { class: "log", tabindex: "0", "aria-label": "Log" });
+    const draw = () => {
+      text.textContent = logLines.join("\n") || "Nothing yet.";
+      text.scrollTop = text.scrollHeight;
+    };
+    const stop = onLog(() => text.isConnected ? draw() : stop());
+    const copied = h("span", { class: "hint", role: "status" });
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(logLines.join("\n"));
+        copied.textContent = "Copied";
+      } catch {
+        copied.textContent = "Couldn't copy. Select the text instead.";
+      }
+    };
+    draw();
+    requestAnimationFrame(draw);
+    return [
+      ...heading("Log", "Every message to and from the radio, for finding faults. Keys are always hidden, so the log is safe to share."),
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { type: "button", class: "main", onclick: copy }, "Copy log"),
+        h("button", { type: "button", class: "plain", onclick: () => {
+          logLines.length = 0;
+          draw();
+        } }, "Clear"),
+        copied
+      ),
+      text
+    ];
+  }
+  function about() {
+    const link = (href, text) => h("a", { href, target: "_blank", rel: "noreferrer noopener" }, text);
+    return [
+      ...heading("Help"),
+      h("h3", {}, "First time"),
+      h(
+        "ol",
+        {},
+        h("li", {}, "Put the kfd-avr firmware on the Uno with the Arduino IDE, then close the IDE."),
+        h("li", {}, "Plug in the Uno, press Connect and pick its port. The Uno restarts, so give it a few seconds."),
+        h("li", {}, 'With no radio attached, run Self test under "Check shield and radio".'),
+        h("li", {}, "Attach the radio with its keyload adapter, switch it on and press Detect radio."),
+        h("li", {}, 'Load a key, then look at "Keys in the radio" to see it there.')
+      ),
+      h("h3", {}, "If the radio doesn't answer"),
+      h("p", {}, "Check that it's switched on and that the keyload adapter is firmly attached. On the shield's 3.5 mm jack the tip is data, the ring is sense and the sleeve is ground. The Log screen shows how far it got."),
+      h("h3", {}, "Your keys"),
+      h("p", {}, "This page is one file that runs on your computer. It tells the browser to block everything it could send over the network. Keys are only kept in the key file you save. Closing the page forgets everything else."),
+      h("h3", {}, "What the Windows app has and this doesn't"),
+      h(
+        "ul",
+        {},
+        h("li", {}, "Loading over IP (DLI), because browsers can't send UDP"),
+        h("li", {}, "The original KFD100 adapter and its firmware updates"),
+        h("li", {}, "Exports to Elite (7-Zip) and Harris DKF files")
+      ),
+      h("h3", {}, "Where it comes from"),
+      h("p", {}, "A browser version of ", link("https://github.com/omahacommsys/KFDtool", "KFD-AVR"), ", the KFDtool fork for Arduino, version 1.8.8. It isn't made or endorsed by the KFDtool authors."),
+      h("details", {}, h("summary", {}, "Licence"), h("pre", { class: "licence" }, 'Copyright 2019-2020 KFDtool, LLC\r\nCopyright 2021-2023 Natalie Moore\r\nCopyright 2023 Ilya Smirnov\r\n\r\nPermission is hereby granted, free of charge, to any person obtaining a copy\r\nof this software and associated documentation files (the "Software"), to deal\r\nin the Software without restriction, including without limitation the rights\r\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\r\ncopies of the Software, and to permit persons to whom the Software is\r\nfurnished to do so, subject to the following conditions:\r\n\r\nThe above copyright notice and this permission notice shall be included in all\r\ncopies or substantial portions of the Software.\r\n\r\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\r\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\r\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\r\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\r\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\r\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\r\nSOFTWARE.'))
+    ];
+  }
+  var SCREENS = [
+    { group: "Load", id: "load", title: "Load a key", build: loadKey },
+    { group: "Load", id: "load-file", title: "Load from key file", build: loadMany, usesFile: true },
+    { group: "Radio", id: "keys", title: "Keys in the radio", build: listKeys },
+    { group: "Radio", id: "keysets", title: "Keysets", build: keysets },
+    { group: "Radio", id: "rsi", title: "RSI configuration", build: rsis },
+    { group: "Radio", id: "kmf", title: "KMF configuration", build: kmf },
+    { group: "Erase", id: "erase", title: "Erase a key", build: eraseKey },
+    { group: "Erase", id: "erase-all", title: "Erase all keys", build: eraseAll },
+    { group: "Tools", id: "check", title: "Check shield and radio", build: checkShield },
+    { group: "Tools", id: "file", title: "Edit key file", build: editFile, usesFile: true },
+    { group: "Tools", id: "emulator", title: "Act as a radio", build: actAsRadio },
+    { group: "Tools", id: "parity", title: "Fix DES parity", build: desParity },
+    { group: "Tools", id: "log", title: "Log", build: showLog },
+    { group: "Tools", id: "help", title: "Help", build: about }
+  ];
+
+  // src/ui/main.js
+  var nav = document.getElementById("nav");
+  var screen = document.getElementById("screen");
+  var shieldSlot = document.getElementById("shield-slot");
+  var fileSlot = document.getElementById("file-slot");
+  var current = null;
+  var shownFile = null;
+  function drawNav() {
+    const groups = Array.from(new Set(SCREENS.map((s) => s.group)));
+    nav.replaceChildren(...groups.map((group) => h(
+      "div",
+      { class: "nav-group" },
+      h("h2", {}, group),
+      SCREENS.filter((s) => s.group === group).map((s) => h("button", {
+        type: "button",
+        "aria-current": s === current ? "page" : void 0,
+        onclick: () => go(s)
+      }, s.title))
+    )));
+  }
+  function drawScreen() {
+    shownFile = state.file;
+    screen.replaceChildren(...current.build().filter(Boolean));
+    update();
+  }
+  function go(target) {
+    if (emulatorRunning()) {
+      attempt(() => {
+        throw new Error("This page is acting as a radio. Stop that first.");
+      });
+      return;
+    }
+    current = target;
+    drawNav();
+    drawScreen();
+    screen.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  function drawShield() {
+    const { shield, connecting, busy } = state;
+    let text = "Not connected";
+    if (connecting) text = "Waiting for the shield…";
+    else if (shield) text = `Firmware ${shield.info.firmware}${shield.info.model === "Not set" ? "" : `, ${shield.info.model}`}`;
+    shieldSlot.replaceChildren(
+      h("span", { class: `dot ${shield ? "on" : connecting ? "wait" : ""}` }),
+      h("div", {}, h("strong", {}, "Shield"), h("span", { role: "status" }, text)),
+      shield ? h("button", { type: "button", class: "plain", disabled: Boolean(busy), onclick: disconnect }, "Disconnect") : h("button", { type: "button", class: "main", disabled: connecting || !navigator.serial, onclick: () => attempt(connect) }, "Connect")
+    );
+  }
+  function drawFile() {
+    const { file } = state;
+    fileSlot.replaceChildren(
+      h("span", { class: `dot ${file ? file.dirty ? "wait" : "on" : ""}` }),
+      h("div", {}, h("strong", {}, "Key file"), h("span", {}, file ? `${file.name}${file.dirty ? " (not saved)" : ""}` : "None open")),
+      file ? h("button", { type: "button", class: file.dirty ? "main" : "plain", disabled: !file.dirty, onclick: () => attempt(saveFile) }, "Save") : h("button", { type: "button", class: "plain", onclick: () => attempt(openFile) }, "Open")
+    );
+  }
+  function update() {
+    drawShield();
+    drawFile();
+    for (const button of screen.querySelectorAll("[data-shield]")) {
+      button.disabled = !state.shield || Boolean(state.busy);
+      button.title = state.shield ? "" : "Connect the shield first";
+    }
+  }
+  onChange(() => {
+    if (current.usesFile && shownFile !== state.file) drawScreen();
+    else update();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (state.file && state.file.dirty || state.busy) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
+  go(SCREENS.find((s) => s.id === "check"));
+  if (!navigator.serial) {
+    document.body.prepend(h(
+      "p",
+      { class: "unsupported", role: "alert" },
+      "This browser can't reach a serial port. Open this file in Microsoft Edge or Google Chrome on a computer."
+    ));
+  }
+})();</script>
 </body>
 </html>

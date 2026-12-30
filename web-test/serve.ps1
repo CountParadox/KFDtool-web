@@ -1,7 +1,7 @@
 # Minimal static file server for local development: http://localhost:8123/web/
 param([int]$Port = 8123)
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$types = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'; '.json' = 'application/json'; '.svg' = 'image/svg+xml'; '.webmanifest' = 'application/manifest+json' }
+$types = @{ '.html' = 'text/html; charset=utf-8'; '.mjs' = 'text/javascript; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'; '.json' = 'application/json'; '.svg' = 'image/svg+xml'; '.webmanifest' = 'application/manifest+json' }
 $http = New-Object Net.HttpListener
 $http.Prefixes.Add("http://localhost:$Port/")
 $http.Start()
@@ -19,7 +19,7 @@ while ($http.IsListening) {
     $rel = [Uri]::UnescapeDataString($c.Request.Url.AbsolutePath).TrimStart('/')
     if ($rel -eq '' -or $rel.EndsWith('/')) { $rel += 'index.html' }
     $path = [IO.Path]::GetFullPath((Join-Path $root $rel))
-    $allowed = $path.StartsWith((Join-Path $root 'web\')) -or $path.StartsWith((Join-Path $root 'web-test\'))
+    $allowed = $path.StartsWith((Join-Path $root 'web\')) -or $path.StartsWith((Join-Path $root 'web-source\')) -or $path.StartsWith((Join-Path $root 'web-test\'))
     if ($allowed -and (Test-Path -LiteralPath $path -PathType Leaf)) {
       $bytes = [IO.File]::ReadAllBytes($path)
       $type = $types[[IO.Path]::GetExtension($path)]

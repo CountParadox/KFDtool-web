@@ -67,7 +67,32 @@ $pw = "correct horse $([char]0xE9)"
 $outer = [KFDtool.Container.ContainerUtilities]::CreateOuterContainer($pw)
 $file = [KFDtool.Container.ContainerUtilities]::EncryptOuterContainer($outer.Item1, $inner, $outer.Item2)
 
-$out = [ordered]@{ aes = $aes; des = $des; adp = $adp; kek = $kekHex; frames = $frames; crc = @($crcs); parity = @($parity); partitionKeys = @($partIn); partitions = @($parts); validation = @($valid)
+# keyset, RSI and KMF messages, and how the desktop code reads the radio's answers
+function Get-Kmm($body) { Get-Wire ([KFDtool.P25.Kmm.KmmFrame]::new($body)).ToBytes() }
+function New-Body($type, $props) { $b = New-Object "KFDtool.P25.Kmm.$type"; foreach ($p in $props.Keys) { $b.$p = $props[$p] }; $b }
+$config = [ordered]@{
+  tagging = Get-Kmm (New-Body InventoryCommandListKeysetTaggingInfo @{}); rsis = Get-Kmm (New-Body InventoryCommandListRsiItems @{})
+  kmfRsi = Get-Kmm (New-Body InventoryCommandListKmfRsi @{}); mnp = Get-Kmm (New-Body InventoryCommandListMnp @{})
+  changeRsi = Get-Kmm (New-Body ChangeRsiCommand @{ RsiOld = 1234567; RsiNew = 0xABCDEF; MessageNumber = 0x6163 })
+  changeover = Get-Kmm (New-Body ChangeoverCommand @{ KeysetIdSuperseded = 1; KeysetIdActivated = 254 })
+  loadConfig = Get-Kmm (New-Body LoadConfigCommand @{ KmfRsi = 9999999; MessageNumberPeriod = 65535 })
+}
+function Read-Reply([int]$id, $body) {
+  $b = ConvertFrom-Hex $body; $n = $b.Count + 7
+  $hex = ('{0:X2}{1:X4}00FFFFFFFFFFFF' -f $id, $n) + $body
+  $script:replyHex = $hex
+  ([KFDtool.P25.Kmm.KmmFrame]::new($false, [byte[]](ConvertFrom-Hex $hex).ToArray())).KmmBody
+}
+$replies = [ordered]@{}
+$r = Read-Reply 0x0E '0B000312D687000598968100096162630070'; $replies.rsis = [ordered]@{ kmm = $replyHex; want = @($r.RsiItems | ForEach-Object { ,@([int]$_.RSI, $_.MessageNumber) }) }
+$r = Read-Reply 0x0E 'FF98967F'; $replies.kmfRsi = [ordered]@{ kmm = $replyHex; want = $r.KmfRsi }
+$r = Read-Reply 0x0E 'FE8001'; $replies.mnp = [ordered]@{ kmm = $replyHex; want = $r.MessageNumberPeriod }
+$r = Read-Reply 0x04 '0112D687ABCDEF02'; $replies.changeRsi = [ordered]@{ kmm = $replyHex; want = @($r.RsiOld, $r.RsiNew, $r.Status) }
+$r = Read-Reply 0x06 '0101FE'; $replies.changeover = [ordered]@{ kmm = $replyHex; want = @($r.KeysetIdSuperseded, $r.KeysetIdActivated) }
+$r = Read-Reply 0xFC '98967F616307'; $replies.loadConfig = [ordered]@{ kmm = $replyHex; want = @($r.RSI, $r.MN, $r.Status) }
+$r = Read-Reply 0x0E 'F9000206010053455420303184020050524F44'; $replies.tagging = [ordered]@{ kmm = $replyHex; want = @($r.KeysetItems | ForEach-Object { ,@($_.KeysetId, $_.KeysetType, $_.KeysetName) }) }
+
+$out = [ordered]@{ config = $config; replies = $replies; aes = $aes; des = $des; adp = $adp; kek = $kekHex; frames = $frames; crc = @($crcs); parity = @($parity); partitionKeys = @($partIn); partitions = @($parts); validation = @($valid)
   container = [ordered]@{ password = $pw; file = [Convert]::ToBase64String($file); innerXml = [KFDtool.Container.ContainerUtilities]::SerializeInnerContainer($inner).DocumentElement.OuterXml } }
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'vectors.json'), ($out | ConvertTo-Json -Depth 8 -Compress))
 "wrote $($cases.Count) validation cases, $($frames.Count) frames"
