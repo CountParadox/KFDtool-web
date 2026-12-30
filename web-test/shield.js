@@ -7,6 +7,9 @@ const ESCAPES = { 0x61: 0x62, 0x63: 0x64, 0x70: 0x71 };
 export class Shield {
   constructor({ protocol = [2, 2, 0], ...radio } = {}) {
     this.protocol = protocol;
+    this.firmware = [1, 8, 8];
+    this.model = 2;
+    this.usb = { usbVendorId: 0x2341, usbProductId: 0x0043 };
     this.radio = new SimRadio(radio);
     this.radio.send = (bytes) => { for (const b of bytes) this.packet([0x31, 0, b]); };
     this.onData = () => {};
@@ -30,7 +33,7 @@ export class Shield {
     const p = [];
     for (let i = 0; i < raw.length; i++) p.push(raw[i] === 0x70 ? +Object.keys(ESCAPES).find((k) => ESCAPES[k] === raw[i + 1]) : raw[i]), i += raw[i] === 0x70 ? 1 : 0;
     const radio = (bytes) => { for (const b of bytes) { this.wire.push(b); this.radio.receive(b); } };
-    const info = { 1: this.protocol, 2: [1, 8, 8], 3: [4, 1, 2, 3, 4], 4: [2], 5: [1, 0], 6: [0] };
+    const info = { 1: this.protocol, 2: this.firmware, 3: [4, 1, 2, 3, 4], 4: [this.model], 5: [1, 0], 6: [0] };
     if (p[0] === 0x11) { this.packet([0x21, p[1], ...info[p[1]]]); return; }
     if (p[0] === 0x15) { this.packet([0x25, 0]); return; }
     this.packet([p[0] + 0x10]);
@@ -47,7 +50,7 @@ export class Shield {
   port() {
     let controller;
     return {
-      getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x0043 }),
+      getInfo: () => this.usb,
       open: async () => {
         this.readable = new ReadableStream({ start: (c) => { controller = c; } });
         this.onData = (b) => controller.enqueue(b);
@@ -57,6 +60,41 @@ export class Shield {
       writable: new WritableStream({ write: (b) => this.write(b) }),
       shield: this,
     };
+  }
+}
+
+/**
+ * A pretend KFD100. It takes packets apart as fw/KFDtool/SerialProtocol.c does, which gives up
+ * on a packet when a byte follows the fourth, and only knows one-byte commands.
+ */
+export class Kfd100 extends Shield {
+  constructor(options = {}) {
+    super({ protocol: [1, 0, 0], ...options });
+    Object.assign(this, { firmware: [1, 3, 0], model: 1, usb: { usbVendorId: 0x2047, usbProductId: 0x0a7c }, started: false, escaped: false, buffer: [] });
+  }
+
+  packet(p) {
+    const out = [0x61, ...p.flatMap((b) => ({ 0x61: [0x63, 0x62], 0x63: [0x63, 0x64] }[b] || [b])), 0x61];
+    setTimeout(() => this.onData(Uint8Array.from(out)), 0);
+  }
+
+  async write(bytes) {
+    for (const b of bytes) {
+      if (this.buffer.length === 4) Object.assign(this, { buffer: [], started: false, escaped: false });
+      else if (b === 0x61) {
+        this.started = !this.started;
+        if (this.started) { this.buffer = []; this.escaped = false; } else this.obey(this.buffer);
+      } else if (!this.started) continue;
+      else if (this.escaped) { if (b === 0x62) this.buffer.push(0x61); if (b === 0x64) this.buffer.push(0x63); this.escaped = false; }
+      else if (b === 0x63) this.escaped = true;
+      else this.buffer.push(b);
+    }
+  }
+
+  obey(p) {
+    if (!p.length) return;
+    if (p[0] > 0x17) throw new Error(`KFD100: command ${p[0]} is unknown to it`);
+    this.command(p.flatMap((b) => (ESCAPES[b] ? [0x70, ESCAPES[b]] : [b])));
   }
 }
 

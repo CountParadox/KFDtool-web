@@ -10,7 +10,7 @@ import { Adapter } from '../web-source/src/core/adapter.js';
 import { Rekey } from '../web-source/src/core/rekey.js';
 import { fromHex, toHex } from '../web-source/src/core/bytes.js';
 import { parseHex } from '../web-source/src/core/intelhex.js';
-import { BootBoard, Shield } from './shield.js';
+import { BootBoard, Kfd100, Shield } from './shield.js';
 
 const v = await (await fetch('vectors.json')).json();
 const log = document.querySelector('#log');
@@ -244,6 +244,27 @@ await test('page: refuses the wrong board, and a bad file', async () => {
   files.items.add(new w.File(['not a program'], 'x.hex'));
   d.querySelector('#screen input[type=file]').files = files.files;
   await press('Write firmware'); await says("isn't a valid .hex file");
+});
+await test('page: finds a KFD100 that lost its place, then loads, lists and erases a key', async () => {
+  const kfd100 = new Kfd100();
+  await kfd100.write([0x61, 0x11]);
+  ports = [kfd100.port()];
+  button(d.querySelector('#shield-slot'), 'Connect').click();
+  await until(() => d.querySelector('#shield-slot').textContent.includes('Firmware 1.3.0, KFD100'), 'connection');
+  go('Check adapter and radio');
+  await press('Detect radio'); await says('The radio answered');
+  await press('Self test'); await dialog("It's unplugged"); await says('passed its self test');
+  const awkward = '6162636470716100'.repeat(4); // bytes with a meaning of their own in its packets
+  go('Load a key');
+  fill(box('SLN / CKR'), '101'); fill(box('Key ID'), '4660'); fill(box('Key'), awkward);
+  await press('Load key'); await says('accepted the key');
+  same(toHex(kfd100.radio.keys.get('1/101').key), awkward);
+  go('Keys in the radio'); await press('Read key list'); await says('The radio has 1 key');
+  go('Erase a key'); fill(box('SLN / CKR'), '101'); await press('Erase key'); await says('erased the key');
+  same(kfd100.radio.keys.size, 0);
+  go('Put firmware on an Arduino');
+  ports = [kfd100.port()];
+  await press('Write firmware'); await dialog('Pick the port'); await says('Nothing was written');
 });
 await test('page: its log never shows a key', async () => {
   go('Log');
