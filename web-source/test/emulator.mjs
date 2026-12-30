@@ -1,17 +1,31 @@
-// Two Unos with the real firmware, wired together: one loads keys, the other acts as the
-// radio. Each side runs the browser version's code or the original's.
+// Two adapters with their real firmware, wired together: one loads keys, the other acts as
+// the radio. Each side runs the browser version's code or the original's.
+// Two Unos, or two of the original KFD100 with KFD_ADAPTER=kfd100.
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { SimKfd100 } from './sim/kfd100.mjs';
 import { SimShield } from './sim/shield.mjs';
 import { Adapter } from '../src/core/adapter.js';
+import { KFD100, KFD_AVR } from '../src/core/framing.js';
 import { Rekey } from '../src/core/rekey.js';
 import { runEmulator } from '../src/core/emulator.js';
 import { toHex } from '../src/core/bytes.js';
 
+const isKfd100 = process.env.KFD_ADAPTER === 'kfd100'; // the original code reads this too
+
+/** Each KFD100 keeps its own time, so what one puts on its line is put on the other's as it finishes. */
+function wiredKfd100s() {
+  const ends = [{ reset() {} }, { reset() {} }];
+  ends.forEach((end, i) => { end.receive = (b) => ends[1 - i].send([b]); });
+  const pair = ends.map((end) => new SimKfd100(end, { speed: 4 }).start());
+  return { pair, stop: () => pair.forEach((adapter) => adapter.stop()) };
+}
+
 function wiredPair() {
+  if (isKfd100) return wiredKfd100s();
   const pair = [new SimShield(null), new SimShield(null)];
   pair.forEach((shield, i) => {
     const other = pair[1 - i];
@@ -30,7 +44,7 @@ function wiredPair() {
 }
 
 const started = async (shield) => {
-  while (!shield.usart.rxEnable) await new Promise((r) => { setTimeout(r, 20); });
+  while (!isKfd100 && !shield.usart.rxEnable) await new Promise((r) => { setTimeout(r, 20); });
 };
 
 async function serve(shield, sent) {
@@ -44,7 +58,7 @@ const original = (...args) => spawn('mono', [new URL('original/original.exe', im
 const linkTo = (shield, sent) => {
   const link = { write: async (b) => { sent.push(...b); shield.write(b); } };
   shield.onByte = (b) => link.onData([b]);
-  return new Adapter(link);
+  return new Adapter(link, isKfd100 ? KFD100 : KFD_AVR);
 };
 
 const keys = [
@@ -95,7 +109,8 @@ async function run(loader, emulator) {
   cleanup.forEach((f) => f());
   assert.deepEqual(got, expected);
   console.log(`${loader} loading, ${emulator} acting as the radio: ${got.length} keys arrived`);
-  return toHex(sent);
+  // Ours starts with zeros that make sure a KFD100 waits for the start of a packet.
+  return toHex(sent).replace(/^(00)+/, '');
 }
 
 const [a, b] = await Promise.all([run('ours', 'ours'), run('ours', 'original')]);

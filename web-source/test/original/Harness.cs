@@ -120,12 +120,14 @@ static class Harness
         }
     }
 
+    static readonly TwiKfdDevice Kind = Environment.GetEnvironmentVariable("KFD_ADAPTER") == "kfd100" ? TwiKfdDevice.KfdTool : TwiKfdDevice.KfdShield;
+
     static BaseDevice Device(string port)
     {
         return new BaseDevice
         {
             DeviceType = BaseDevice.DeviceTypeOptions.TwiKfdDevice,
-            KfdDeviceType = TwiKfdDevice.KfdShield,
+            KfdDeviceType = Kind,
             TwiKfdtoolDevice = new TwiKfdtoolDevice { ComPort = "COM" + port },
         };
     }
@@ -175,7 +177,7 @@ static class Harness
     // Emulates a radio with the original code, and prints the keys that arrive.
     static void Emulate(string port)
     {
-        var ap = new KFDtool.Adapter.Protocol.Adapter.AdapterProtocol("COM" + port, TwiKfdDevice.KfdShield);
+        var ap = new KFDtool.Adapter.Protocol.Adapter.AdapterProtocol("COM" + port, Kind);
         ap.Open(); ap.Clear();
         var twp = new ThreeWireProtocol(ap);
         Console.WriteLine("ready");

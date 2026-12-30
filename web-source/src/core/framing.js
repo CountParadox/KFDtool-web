@@ -1,26 +1,34 @@
-// Serial framing used by the KFD-AVR firmware (fw/ino/kfd-avr/SerialProtocol.cpp):
-// 0x61 starts a packet, 0x63 ends it, and 0x70 escapes those three values inside it.
+// Serial framing. Both kinds of adapter wrap the same commands, each in its own way:
+// KFD-AVR  (fw/ino/kfd-avr/SerialProtocol.cpp): 0x61 starts a packet and 0x63 ends it.
+// KFD100   (KfdToolSerialProtocol.cs): 0x61 both starts and ends a packet.
+// A value with a meaning of its own is sent as the escape byte and a placeholder.
 
-const START = 0x61;
-const END = 0x63;
-const ESCAPE = 0x70;
-const PLACEHOLDER = new Map([[START, 0x62], [END, 0x64], [ESCAPE, 0x71]]);
-const ORIGINAL = new Map(Array.from(PLACEHOLDER, ([value, placeholder]) => [placeholder, value]));
+const framing = (end, escape, placeholders) => ({
+  start: 0x61, end, escape,
+  placeholder: new Map(placeholders),
+  original: new Map(placeholders.map(([value, placeholder]) => [placeholder, value])),
+});
 
-export function encodeFrame(packet) {
-  const out = [START];
+export const KFD_AVR = framing(0x63, 0x70, [[0x61, 0x62], [0x63, 0x64], [0x70, 0x71]]);
+export const KFD100 = framing(0x61, 0x63, [[0x61, 0x62], [0x63, 0x64]]);
+
+export function encodeFrame(packet, { start, end, escape, placeholder } = KFD_AVR) {
+  const out = [start];
   for (const b of packet) {
-    if (PLACEHOLDER.has(b)) out.push(ESCAPE, PLACEHOLDER.get(b));
+    if (placeholder.has(b)) out.push(escape, placeholder.get(b));
     else out.push(b);
   }
-  out.push(END);
+  out.push(end);
   return Uint8Array.from(out);
 }
 
 /** Turns a stream of serial bytes into packets. Bytes outside a packet are dropped. */
 export class FrameDecoder {
+  #framing;
   #packet = null;
   #escaped = false;
+
+  constructor(framing = KFD_AVR) { this.#framing = framing; }
 
   reset() {
     this.#packet = null;
@@ -29,23 +37,25 @@ export class FrameDecoder {
 
   /** @returns {Uint8Array[]} the packets that this chunk completed */
   push(chunk) {
+    const { start, end, escape, original } = this.#framing;
     const done = [];
     for (const b of chunk) {
-      if (b === START) {
+      // Where one value does both, it ends a packet only if there is something in it.
+      if (b === end && this.#packet && (start !== end || this.#packet.length || this.#escaped)) {
+        if (!this.#escaped) done.push(Uint8Array.from(this.#packet));
+        this.reset();
+      } else if (b === start) {
         this.#packet = [];
         this.#escaped = false;
       } else if (this.#packet === null) {
         continue;
-      } else if (b === END) {
-        if (!this.#escaped) done.push(Uint8Array.from(this.#packet));
-        this.reset();
       } else if (this.#escaped) {
         // A bad escape means line noise, so the whole packet is thrown away.
-        if (ORIGINAL.has(b)) {
-          this.#packet.push(ORIGINAL.get(b));
+        if (original.has(b)) {
+          this.#packet.push(original.get(b));
           this.#escaped = false;
         } else this.reset();
-      } else if (b === ESCAPE) {
+      } else if (b === escape) {
         this.#escaped = true;
       } else {
         this.#packet.push(b);

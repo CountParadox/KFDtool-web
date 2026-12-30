@@ -47,6 +47,7 @@ export class Shield {
   port() {
     let controller;
     return {
+      getInfo: () => ({ usbVendorId: 0x2341, usbProductId: 0x0043 }),
       open: async () => {
         this.readable = new ReadableStream({ start: (c) => { controller = c; } });
         this.onData = (b) => controller.enqueue(b);

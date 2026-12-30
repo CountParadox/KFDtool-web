@@ -4,6 +4,7 @@
 import { BOARDS, flash, touch1200 } from '../core/flasher.js';
 import { parseHex } from '../core/intelhex.js';
 import { ask, field, h } from './dom.js';
+import { WebSerialLink } from '../core/webserial.js';
 import { changed, disconnect, log, state } from './state.js';
 import uno from '../firmware/uno.hex';
 import nano from '../firmware/nano.hex';
@@ -25,6 +26,7 @@ async function pickPort() {
 async function writeFirmware(board, image, progress) {
   let port = await pickPort();
   if (!port) return false;
+  if (WebSerialLink.isKfd100(port)) throw new Error('That port is a KFD100, not an Arduino. Nothing was written.');
   if (board.protocol === 'avr109' && !IN_BOOTLOADER.includes(port.getInfo().usbProductId)) {
     progress('Restarting the board', 0, 1);
     await touch1200(port);

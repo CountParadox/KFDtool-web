@@ -5,9 +5,9 @@ import {
   AVRClock, AVREEPROM, AVRIOPort, AVRTimer, AVRUSART, CPU, EEPROMMemoryBackend, PinState,
   avrInstruction, clockConfig, portBConfig, portCConfig, portDConfig, timer0Config, timer1Config, usart0Config,
 } from 'avr8js';
+import { LineModem } from './line.mjs';
 
 const MHZ = 16;
-const BIT = (MHZ * 1e6) / 4000; // the line runs at 4 kbaud
 const PIN = { SENSE_RX: 2, DATA_RX: 3, SENSE_TX: 4, DATA_TX: 5 };
 
 function loadHex(file) {
@@ -18,59 +18,6 @@ function loadHex(file) {
     for (let i = 0; i < parseInt(line.slice(1, 3), 16); i++) flash[at + i] = parseInt(line.substr(9 + i * 2, 2), 16);
   }
   return new Uint16Array(flash.buffer);
-}
-
-/** The radio's side of the data line: reads and writes start bit, 8 bits MSB first, even parity. */
-class LineModem {
-  constructor(shield, radio) {
-    this.shield = shield;
-    this.radio = radio;
-    this.busy = false; // the radio pulling the line low
-    this.sending = 0;
-    this.queue = Promise.resolve();
-    radio.send = (bytes) => this.transmit(bytes);
-  }
-
-  lineChanged(low) {
-    if (this.receiving || this.sending) return;
-    if (low) {
-      this.receiving = true;
-      const bits = [];
-      const sample = () => {
-        bits.push(this.shield.lineLow ? 0 : 1);
-        if (bits.length < 10) return this.shield.at(BIT, sample);
-        return this.shield.at(BIT, () => this.waitForIdle(bits)); // the line is held low after the parity bit
-      };
-      this.shield.at(BIT / 2, sample);
-    }
-  }
-
-  waitForIdle(bits) {
-    if (this.shield.lineLow) return this.shield.at(BIT / 8, () => this.waitForIdle(bits));
-    this.receiving = false;
-    const byte = bits.slice(1, 9).reduce((v, bit) => v * 2 + bit, 0);
-    const parity = bits.slice(1, 9).reduce((v, bit) => v ^ bit, 0);
-    const signature = bits.every((b) => b === 0);
-    if (bits[0] !== 0 || (!signature && bits[9] !== parity)) throw new Error(`radio: bad line signal ${bits}`);
-    this.radio.receive(byte);
-    return undefined;
-  }
-
-  transmit(bytes) {
-    this.sending++;
-    let delay = BIT * 8; // a radio takes a moment to answer
-    for (const byte of bytes) {
-      const data = Array.from({ length: 8 }, (_, i) => (byte >> (7 - i)) & 1);
-      const bits = [0, ...data, data.reduce((a, b) => a ^ b, 0), 0, 0, 0, 0]; // held low, then released
-      bits.forEach((bit, i) => this.shield.at(delay + i * BIT, () => this.pull(bit === 0)));
-      delay += bits.length * BIT;
-      this.shield.at(delay, () => this.pull(false));
-      delay += BIT * 2;
-    }
-    this.shield.at(delay, () => { this.sending--; });
-  }
-
-  pull(low) { this.busy = low; this.shield.updateLine(); }
 }
 
 export class SimShield {
@@ -104,7 +51,7 @@ export class SimShield {
     this.usart.onByteTransmit = (b) => this.onByte(b);
     this.toUno = [];
     this.nextByteAt = 0;
-    this.modem = this.radio && new LineModem(this, this.radio);
+    this.modem = this.radio && new LineModem(this, this.radio, MHZ * 1e6);
     if (this.radio) this.radio.reset();
     this.lineLow = false;
     this.portD.setPin(PIN.DATA_RX, true);
@@ -114,6 +61,8 @@ export class SimShield {
 
   /** Bytes from the computer, at most as fast as 115200 baud delivers them. */
   write(bytes) { this.toUno.push(...bytes); }
+
+  get now() { return this.cpu.cycles; }
 
   at(cycles, run) {
     const when = this.cpu.cycles + cycles;

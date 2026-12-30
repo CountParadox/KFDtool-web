@@ -46,6 +46,36 @@ jobs:
         npm run build
         sha256sum dist/*.html
 
+    # The original desktop code runs in mono, and the KFD100's own firmware as WebAssembly.
+    - uses: actions/checkout@v4
+      with:
+        repository: KFDtool/KFDtool
+        ref: 706bdc252db85b7cfdc1513f2c4e251155bd8a0d
+        path: kfd100
+    - name: Prepare the adapter tests
+      working-directory: web-source
+      run: |
+        sudo apt-get update -qq && sudo apt-get install -qq -y --no-install-recommends mono-devel lld clang >/dev/null
+        sh test/original/build.sh "$GITHUB_WORKSPACE"
+        (cd test/original && mono original.exe vectors > vectors.jsonl)
+        sh test/sim/build-kfd100.sh "$GITHUB_WORKSPACE/kfd100" "$PWD/test/sim/kfd100.wasm"
+        PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --silent playwright@1.56
+
+    - name: Test both adapters
+      working-directory: web-source
+      timeout-minutes: 5
+      run: |
+        cat > "$RUNNER_TEMP/one.sh" <<'END'
+        name=$(echo "$*" | tr -c 'a-z0-9\n' '-')
+        if env $1 node test/$2.mjs $3 > "$RUNNER_TEMP/$name.txt" 2>&1; then result=passed; else result=FAILED; fi
+        { echo "== $2 $1: $result"; cat "$RUNNER_TEMP/$name.txt"; }
+        [ $result = passed ]
+        END
+        printf '%s\n' 'A=1 vectors' 'A=1 adapters' 'KFD_ADAPTER=shield compare' 'KFD_ADAPTER=kfd100 compare' \
+          'KFD_ADAPTER=shield emulator' 'KFD_ADAPTER=kfd100 emulator' \
+          'KFD_ADAPTER=shield page /usr/bin/google-chrome' 'KFD_ADAPTER=kfd100 page /usr/bin/google-chrome' |
+          xargs -P 2 -L 1 sh "$RUNNER_TEMP/one.sh"
+
     - uses: actions/upload-artifact@v4
       with:
         name: web

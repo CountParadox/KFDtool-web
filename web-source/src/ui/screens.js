@@ -26,7 +26,7 @@ function outcome() {
   };
 }
 
-/** Runs a job on the shield, with its progress and result shown in `out`. */
+/** Runs a job on the adapter, with its progress and result shown in `out`. */
 async function run(out, what, job, done) {
   out.busy(`${what}…`);
   try {
@@ -340,20 +340,20 @@ function checkShield() {
   const detect = () => run(out, 'Looking for a radio', (r) => r.detect(),
     (kind) => (kind === 'kvl' ? 'A key loader answered.' : 'The radio answered. You can load keys.'));
   const test = async () => {
-    if (!(await confirmBox('Unplug the radio first', 'The self test needs the shield on its own, with no radio attached.', "It's unplugged"))) return;
-    await run(out, 'Testing the shield', async (_, adapter) => {
+    if (!(await confirmBox('Unplug the radio first', 'The self test needs the adapter on its own, with no radio attached.', "It's unplugged"))) return;
+    await run(out, 'Testing the adapter', async (_, adapter) => {
       await adapter.prepare();
       const fault = await adapter.selfTest();
       if (fault) throw new Error(`The self test found a fault: ${fault}`);
-    }, () => 'The shield passed its self test.');
+    }, () => 'The adapter passed its self test.');
   };
-  const info = () => run(out, 'Reading the shield', async (_, adapter) => { await adapter.prepare(); return adapter.readInfo(); }, (i) => {
+  const info = () => run(out, 'Reading the adapter', async (_, adapter) => { await adapter.prepare(); return adapter.readInfo(); }, (i) => {
     details.replaceChildren(h('dl', {}, [['Firmware', i.firmware], ['Protocol', i.protocol], ['Model', i.model],
       ['Hardware revision', i.hardware], ['Serial number', i.serial], ['Unique ID', i.uniqueId]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])));
     return '';
   });
-  return [...heading('Check shield and radio', 'Start here with new hardware: detect the radio before you load a key.'),
-    h('div', { class: 'actions' }, shieldButton('Detect radio', detect), shieldButton('Self test', test, 'plain'), shieldButton('Shield details', info, 'plain')),
+  return [...heading('Check adapter and radio', 'Start here with new hardware: detect the radio before you load a key.'),
+    h('div', { class: 'actions' }, shieldButton('Detect radio', detect), shieldButton('Self test', test, 'plain'), shieldButton('Adapter details', info, 'plain')),
     out.element, details];
 }
 
@@ -373,7 +373,7 @@ function actAsRadio() {
     keys.length = 0; draw();
     emulator = new AbortController();
     stop.disabled = false;
-    out.busy('Waiting for a key loader. Connect it to the shield and load keys as if this were a radio.');
+    out.busy('Waiting for a key loader. Connect it to the adapter and load keys as if this were a radio.');
     try {
       await withShield('Acting as a radio', (_, adapter) => runEmulator(adapter, { signal: emulator.signal, log, onKey: (k) => { keys.push(k); draw(); } }));
       out.good(`Stopped. ${plural(keys.length, 'key')} arrived.`);
@@ -412,7 +412,7 @@ function showLog() {
   };
   draw();
   requestAnimationFrame(draw);
-  return [...heading('Log', 'Every message to and from the radio, for finding faults. Keys are always hidden, so the log is safe to share.'),
+  return [...heading('Log', 'Every message to and from the radio, for finding faults. Key bytes are always hidden, but key IDs, SLNs and RSIs are not.'),
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'main', onclick: copy }, 'Copy log'),
       h('button', { type: 'button', class: 'plain', onclick: () => { logLines.length = 0; draw(); } }, 'Clear'), copied), text];
 }
@@ -420,19 +420,23 @@ function showLog() {
 function about() {
   const link = (href, text) => h('a', { href, target: '_blank', rel: 'noreferrer noopener' }, text);
   return [...heading('Help'),
-    h('h3', {}, 'First time'),
-    h('ol', {}, h('li', {}, 'If the Arduino has no KFD-AVR firmware yet, use "Put firmware on an Arduino".'),
-      h('li', {}, 'Plug in the Arduino, press Connect and pick its port. It restarts, so give it a few seconds.'),
-      h('li', {}, 'With no radio attached, run Self test under "Check shield and radio".'),
-      h('li', {}, 'Attach the radio with its keyload adapter, switch it on and press Detect radio.'),
-      h('li', {}, 'Load a key, then look at "Keys in the radio" to see it there.')),
+    h('h3', {}, 'First test'),
+    h('p', {}, 'For a KFDshield or an original KFD100. Steps 1 to 5 load and change nothing in the radio.'),
+    h('ol', {}, h('li', {}, 'Close the Windows KFDtool if it\'s open. Plug in the adapter with no radio attached. A KFD100 works as it is. An Arduino with no KFD-AVR firmware yet needs "Put firmware on an Arduino" first.'),
+      h('li', {}, 'Press Connect at the top and pick the adapter\'s port. An Arduino restarts, so give it a few seconds.'),
+      h('li', {}, 'Open "Check adapter and radio". Press Adapter details, then Self test. A KFD100 should show firmware 1.3.0.'),
+      h('li', {}, 'Attach the radio with its keyload cable, switch it on and press Detect radio.'),
+      h('li', {}, 'Open "Keys in the radio" and press Read key list.'),
+      h('li', {}, 'Only on a radio you can afford to have erased: open "Load a key", choose an SLN that isn\'t in the list, press Generate, then Load key. Read the key list again to see it there, then erase it with "Erase a key".')),
+    h('h3', {}, 'If a step fails'),
+    h('p', {}, 'Stop there. Open the Log screen, press Copy log and send all of it to whoever is helping you, with the step you were on, the radio model and what the page said. Do this before you close or reload the page, because that empties the log. It never holds key bytes, but it does show key IDs, SLNs and RSIs.'),
     h('h3', {}, "If the radio doesn't answer"),
-    h('p', {}, "Check that it's switched on and that the keyload adapter is firmly attached. On the shield's 3.5 mm jack the tip is data, the ring is sense and the sleeve is ground. The Log screen shows how far it got."),
+    h('p', {}, "Check that it's switched on and that the keyload adapter is firmly attached. On a KFDshield's 3.5 mm jack the tip is data, the ring is sense and the sleeve is ground. The Log screen shows how far it got."),
     h('h3', {}, 'Your keys'),
     h('p', {}, "This page is one file that runs on your computer. It tells the browser to block everything it could send over the network. Keys are only kept in the key file you save. Closing the page forgets everything else."),
     h('h3', {}, 'What the Windows app has and this doesn\'t'),
     h('ul', {}, h('li', {}, 'Loading over IP (DLI), because browsers can\'t send UDP'),
-      h('li', {}, 'The original KFD100 adapter and its firmware updates'),
+      h('li', {}, 'Firmware updates for the KFD100. Use the Windows app if yours is older than 1.3.0'),
       h('li', {}, 'Exports to Elite (7-Zip) and Harris DKF files')),
     h('h3', {}, 'Where it comes from'),
     h('p', {}, 'A browser version of ', link('https://github.com/omahacommsys/KFDtool', 'KFD-AVR'), ', the KFDtool fork for Arduino, version 1.8.8. It isn\'t made or endorsed by the KFDtool authors.'),
@@ -448,7 +452,7 @@ export const SCREENS = [
   { group: 'Radio', id: 'kmf', title: 'KMF configuration', build: kmf },
   { group: 'Erase', id: 'erase', title: 'Erase a key', build: eraseKey },
   { group: 'Erase', id: 'erase-all', title: 'Erase all keys', build: eraseAll },
-  { group: 'Tools', id: 'check', title: 'Check shield and radio', build: checkShield },
+  { group: 'Tools', id: 'check', title: 'Check adapter and radio', build: checkShield },
   { group: 'Tools', id: 'firmware', title: 'Put firmware on an Arduino', build: () => firmwareScreen(outcome) },
   { group: 'Tools', id: 'file', title: 'Edit key file', build: editFile, usesFile: true },
   { group: 'Tools', id: 'emulator', title: 'Act as a radio', build: actAsRadio },

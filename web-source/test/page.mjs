@@ -1,5 +1,6 @@
 // Uses the finished page in a real browser, with its serial port wired to the real
-// firmware on a simulated Uno and a simulated radio.
+// firmware on a simulated Uno and a simulated radio, or with KFD_ADAPTER=kfd100 to the
+// original KFD100's.
 // Usage: node test/page.mjs BROWSER_PATH [SCREENSHOT_FOLDER]
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -8,6 +9,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
+import { SimKfd100 } from './sim/kfd100.mjs';
 import { SimShield } from './sim/shield.mjs';
 import { SimRadio } from './sim/radio.mjs';
 
@@ -18,7 +20,9 @@ const ORIGINAL = new URL('original/original.exe', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'kfd-'));
 
 const radio = new SimRadio({ datedKeyset: true });
-const shield = new SimShield(radio).start();
+const isKfd100 = process.env.KFD_ADAPTER === 'kfd100';
+const firmware = isKfd100 ? 'Firmware 1.3.0, KFD100' : 'Firmware 1.8.8';
+const shield = (isKfd100 ? new SimKfd100(radio) : new SimShield(radio)).start();
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--headless=new'], ignoreDefaultArgs: ['--headless'] });
 const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, colorScheme: 'light' });
 const page = await context.newPage();
@@ -42,10 +46,11 @@ await page.exposeBinding('simRead', async (_, connection) => {
 await page.exposeBinding('diskWrite', (_, name, bytes) => { disk.set(name, Buffer.from(bytes)); });
 await page.exposeBinding('diskRead', (_, name) => Array.from(disk.get(name)));
 shield.onByte = (b) => queue.push(b);
-await page.addInitScript(() => {
+await page.addInitScript((usb) => {
   let open = false;
   let failure = null;
   class Port {
+    getInfo() { return usb; }
     async open(options) {
       if (options.baudRate !== 115200) throw new Error('wrong speed');
       if (window.portBusy) throw new DOMException('Failed to open serial port.', 'NetworkError');
@@ -68,7 +73,7 @@ await page.addInitScript(() => {
   });
   window.showSaveFilePicker = async () => handle(window.pickName);
   window.showOpenFilePicker = async () => [handle(window.pickName)];
-});
+}, isKfd100 ? { usbVendorId: 0x2047, usbProductId: 0x0a7c } : { usbVendorId: 0x2341, usbProductId: 0x0043 });
 
 const only = process.env.ONLY && new RegExp(process.env.ONLY);
 const step = async (name, run) => {
@@ -89,7 +94,7 @@ const KEY = '0F1E2D3C4B5A69788796A5B4C3D2E1F0616370616370AABBCCDDEEFF00112233'; 
 const hexOf = (key) => Buffer.from(key).toString('hex').toUpperCase();
 
 await page.goto(PAGE);
-await step('buttons wait for the shield', async () => {
+await step('buttons wait for the adapter', async () => {
   await assert.doesNotReject(page.locator('#screen button', { hasText: 'Detect radio' }).waitFor());
   assert.ok(await page.locator('#screen button', { hasText: 'Detect radio' }).isDisabled());
 });
@@ -100,9 +105,9 @@ await step('a port that is in use', async () => {
   await dialog('OK');
   await page.evaluate(() => { window.portBusy = false; });
 });
-await step('connect, with the Uno restarting', async () => {
+await step('connect', async () => {
   await page.getByRole('button', { name: 'Connect' }).click();
-  await page.locator('#shield-slot', { hasText: 'Firmware 1.8.8' }).waitFor({ timeout: 15000 });
+  await page.locator('#shield-slot', { hasText: firmware }).waitFor({ timeout: 15000 });
 });
 await step('detect the radio', async () => { await press('Detect radio'); await says('The radio answered'); await shot('check'); });
 await step('self test passes', async () => { await press('Self test'); await dialog("It's unplugged"); await says('passed its self test'); });
@@ -111,7 +116,7 @@ await step('self test finds a short', async () => {
   await press('Self test'); await dialog("It's unplugged"); await says('Sense is shorted to ground', 'bad');
   shield.fault = null; shield.updateLine();
 });
-await step('shield details', async () => { await press('Shield details'); await page.locator('dd', { hasText: '2.2.0' }).waitFor(); });
+await step('adapter details', async () => { await press('Adapter details'); await page.locator('dd', { hasText: isKfd100 ? '1.0.0' : '2.2.0' }).waitFor(); });
 
 await step('load a key', async () => {
   await go('Load a key');
@@ -218,6 +223,7 @@ await step("open the original's key file", async () => {
   await press('Change password');
   const boxes = page.locator('dialog input[type=text]');
   await boxes.nth(0).fill('a third test password'); await boxes.nth(1).fill('a third test password'); await dialog('Change');
+  await page.locator('#file-slot', { hasText: 'theirs.ekc (not saved)' }).waitFor();
   await press('Save'); await page.locator('#file-slot', { hasText: /^Key filetheirs\.ekcSave$/ }).waitFor();
   writeFileSync(join(work, 'back.ekc'), disk.get('theirs.ekc'));
   assert.equal(execFileSync('mono', [ORIGINAL, 'read', join(work, 'back.ekc'), 'a third test password'], { encoding: 'utf8' }), written);
@@ -288,15 +294,20 @@ await step('unplugging', async () => {
   await page.evaluate(() => window.unplug());
   await page.locator('#shield-slot', { hasText: 'Not connected' }).waitFor();
   await page.getByRole('button', { name: 'Connect' }).click();
-  await page.locator('#shield-slot', { hasText: 'Firmware 1.8.8' }).waitFor({ timeout: 15000 });
+  await page.locator('#shield-slot', { hasText: firmware }).waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: 'Disconnect' }).click();
   await page.locator('#shield-slot', { hasText: 'Not connected' }).waitFor();
 });
 await step('wrong port: nothing answers', async () => {
   shield.running = false;
   await page.getByRole('button', { name: 'Connect' }).click();
-  await page.locator('dialog', { hasText: 'nothing on it answered like a KFDshield' }).waitFor({ timeout: 15000 });
+  await page.locator('dialog', { hasText: isKfd100 ? "The KFD100 didn't answer" : 'nothing on it answered like a KFDshield' }).waitFor({ timeout: 15000 });
   await dialog('OK');
+  await go('Log');
+  assert.match(await page.locator('.log').innerText(), isKfd100 ? /Connecting to USB 2047:0A7C in .*It sent nothing\./s : /Connecting to USB 2341:0043 in .*It sent nothing\./s);
+});
+if (isKfd100) await step('no Arduino firmware for a KFD100', async () => {
+  await go('Put firmware on an Arduino'); await press('Write firmware'); await dialog('Pick the port'); await says('Nothing was written', 'bad');
 });
 await step('nothing left the computer, and nothing can', async () => {
   await go('Help'); await shot('help');

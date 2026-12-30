@@ -1,8 +1,9 @@
 // What the page knows right now. Nothing here is stored anywhere: closing the page forgets it.
 
-import { Adapter, CancelledError } from '../core/adapter.js';
+import { CancelledError } from '../core/adapter.js';
 import { Rekey } from '../core/rekey.js';
-import { WebSerialLink, waitForShield } from '../core/webserial.js';
+import { hex, toHex } from '../core/bytes.js';
+import { WebSerialLink, findAdapter } from '../core/webserial.js';
 
 const listeners = new Set();
 export const onChange = (listener) => listeners.add(listener);
@@ -11,7 +12,7 @@ export const changed = () => listeners.forEach((listener) => listener());
 export const state = {
   shield: null, // { link, adapter, info }
   connecting: false,
-  busy: '', // what the shield is doing
+  busy: '', // what the adapter is doing
   file: null, // { lock, contents, handle, name, dirty }
 };
 
@@ -30,7 +31,7 @@ export function log(text) {
   logListeners.forEach((listener) => listener());
 }
 
-/* ---- shield ---- */
+/* ---- adapter ---- */
 
 export async function connect() {
   let port;
@@ -43,6 +44,8 @@ export async function connect() {
   state.connecting = true;
   changed();
   const link = new WebSerialLink(port);
+  const { usbVendorId, usbProductId } = port.getInfo();
+  log(`Connecting to ${usbVendorId === undefined ? 'a port with no USB numbers' : `USB ${[usbVendorId, usbProductId].map((n) => hex(n, 4)).join(':')}`} in ${navigator.userAgent}`);
   try {
     try {
       await link.open();
@@ -50,14 +53,19 @@ export async function connect() {
       log(`Couldn't open the port: ${error.message}`);
       throw new Error("Couldn't open that port. Close anything else that may be using it, such as the Windows KFDtool or the Arduino IDE's serial monitor, then try again.");
     }
-    const adapter = new Adapter(link);
-    await waitForShield(adapter);
-    if (adapter.protocol[0] !== 2) {
-      throw new Error(`This shield speaks protocol ${adapter.protocol.join('.')}, and this page only knows version 2.`);
+    let adapter;
+    try { adapter = await findAdapter(link, { isKfd100: WebSerialLink.isKfd100(port) }); } catch (error) {
+      log(`${error.message} It sent ${link.heard.length ? toHex(link.heard.slice(0, 16), ' ') : 'nothing'}.`);
+      throw error;
+    }
+    link.heard = null;
+    // KFD-AVR speaks version 2. The KFD100 speaks version 1, which has the same commands but fewer of them.
+    if (adapter.protocol[0] !== 2 && !(adapter.isKfd100 && adapter.protocol[0] === 1)) {
+      throw new Error(`This adapter speaks protocol ${adapter.protocol.join('.')}, which this page doesn't know.`);
     }
     await adapter.prepare();
     const info = await adapter.readInfo();
-    log(`Connected: protocol ${info.protocol}, firmware ${info.firmware}, model ${info.model}`);
+    log(`Connected${adapter.isKfd100 ? ' to a KFD100' : ''}: protocol ${info.protocol}, firmware ${info.firmware}, model ${info.model}`);
     const closed = link.onClose;
     link.onClose = (error) => {
       closed(error);
@@ -78,11 +86,11 @@ export async function connect() {
 export const disconnect = () => state.shield && state.shield.link.close();
 
 /**
- * Runs one job on the shield; only one can run at a time.
+ * Runs one job on the adapter; only one can run at a time.
  * @param {(rekey:Rekey, adapter:Adapter)=>Promise<any>} job
  */
 export async function withShield(what, job, { progress } = {}) {
-  if (!state.shield) throw new Error('Connect the shield first');
+  if (!state.shield) throw new Error('Connect the adapter first');
   if (state.busy) throw new Error('Wait for the current job to finish');
   state.busy = what;
   changed();

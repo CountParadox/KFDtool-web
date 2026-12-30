@@ -1,17 +1,22 @@
 // Runs the same jobs with the original KFDtool code and with the browser version's code,
 // each against the real firmware and a simulated radio, and compares every byte sent to
-// the shield and every result. Needs mono and test/original/original.exe.
+// the adapter and every result. Needs mono and test/original/original.exe.
+// KFD_ADAPTER=kfd100 does it all with the original KFD100 in place of a KFDshield.
 import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
+import { SimKfd100 } from './sim/kfd100.mjs';
 import { SimShield } from './sim/shield.mjs';
 import { SimRadio } from './sim/radio.mjs';
-import { Adapter } from '../src/core/adapter.js';
 import { Rekey } from '../src/core/rekey.js';
-import { waitForShield } from '../src/core/webserial.js';
+import { findAdapter } from '../src/core/webserial.js';
 import { fromHex, toHex } from '../src/core/bytes.js';
+
+const isKfd100 = process.env.KFD_ADAPTER === 'kfd100'; // the original code reads this too
+// The original's packet queue isn't thread safe, and it loses bytes when a KFD100 runs much faster than real.
+const simulate = (radio) => (isKfd100 ? new SimKfd100(radio, { speed: 4 }) : new SimShield(radio, process.env.KFD_HEX ? { hexFile: process.env.KFD_HEX } : {})).start();
 
 const LENGTH = { 0x84: 32, 0x81: 8, 0x9f: 8, 0xaa: 5 };
 const key = (sln, algorithmId, extra = {}) => ({
@@ -54,7 +59,7 @@ const JOBS = [
   ['set KMF', 'config 424242 1234', (r) => r.loadKmfConfig(424242, 1234).then((c) => `${c.rsi},${c.messageNumber},0`)],
   ['list keysets', 'keysets', (r) => r.listKeysets().then((l) => l.map((k) => `${k.keysetId},${k.type},${k.name}`).join(';'))],
   ['change keyset', 'changeover 1 2', (r) => r.activateKeyset(1, 2).then((c) => `${c.superseded},${c.activated}`)],
-  ['shield self test', 'selftest', (r) => r.adapter.prepare().then(() => r.adapter.selfTest())],
+  ['adapter self test', 'selftest', (r) => r.adapter.prepare().then(() => r.adapter.selfTest())],
   ['radio refuses the key', `load ${text(aes)}`, (r) => r.loadKeys([aes]), { refuseSln: 1 }, true],
   ['radio refuses the message', `load ${text(aes)}`, (r) => r.loadKeys([aes]), { refuse: 0x13 }, true],
   ['erase a key that is not there', `erase ${eraseText(key(3, 0x84))}`, (r) => r.eraseKeys([key(3, 0x84)]), {}, true],
@@ -71,11 +76,11 @@ function radioFor(options = {}) {
 const stateOf = (r) => JSON.stringify([Array.from(r.keys), r.wrapped, r.rsis, r.kmf, r.mnp, r.activeKeyset, r.sessions, r.messages]);
 
 async function withOriginal(command, radio) {
-  const shield = new SimShield(radio, process.env.KFD_HEX ? { hexFile: process.env.KFD_HEX } : {}).start();
+  const shield = simulate(radio);
   const sent = [];
   let socket = null;
   shield.onByte = (b) => { if (socket) socket.write(Uint8Array.of(b)); };
-  while (!shield.usart.rxEnable) await new Promise((r) => { setTimeout(r, 20); }); // the firmware is starting
+  while (!isKfd100 && !shield.usart.rxEnable) await new Promise((r) => { setTimeout(r, 20); }); // the firmware is starting
   const server = net.createServer((s) => { socket = s; s.setNoDelay(true); s.on('data', (d) => { sent.push(...d); shield.write(d); }); s.on('error', () => {}); });
   await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
   const child = spawn('mono', [new URL('original/original.exe', import.meta.url).pathname, 'session', String(server.address().port)], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -87,12 +92,11 @@ async function withOriginal(command, radio) {
 }
 
 async function withOurs(run, radio) {
-  const shield = new SimShield(radio, process.env.KFD_HEX ? { hexFile: process.env.KFD_HEX } : {}).start();
+  const shield = simulate(radio);
   const sent = [];
   const link = { write: async (b) => { sent.push(...b); shield.write(b); } };
   shield.onByte = (b) => link.onData([b]);
-  const adapter = new Adapter(link);
-  await waitForShield(adapter);
+  const adapter = await findAdapter(link, { isKfd100 });
   sent.length = 0;
   let result;
   try { result = `= ${await run(new Rekey(adapter))}`; } catch (error) { result = `! ${error.message}`; }
@@ -108,7 +112,7 @@ for (const [i, [name, command, run, options, fails]] of JOBS.entries()) {
   const radios = [radioFor(options), radioFor(options)];
   const [theirs, ours] = await Promise.all([withOriginal(command, radios[0]), withOurs(run, radios[1])]);
   try {
-    assert.equal(ours.sent, theirs.sent, 'bytes sent to the shield');
+    assert.equal(ours.sent, theirs.sent, 'bytes sent to the adapter');
     assert.equal(stateOf(radios[1]), stateOf(radios[0]), 'what the radio received');
     if (fails) { assert.match(theirs.result, /^!/); assert.match(ours.result, /^!/); } else assert.equal(ours.result, theirs.result);
     console.log(`same  ${name}: ${ours.sent.length / 2} bytes, ${radios[1].messages.length} messages${fails ? `\n        original: ${theirs.result.slice(2)}\n        here:     ${ours.result.slice(2)}` : ''}`);

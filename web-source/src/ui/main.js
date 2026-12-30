@@ -39,10 +39,10 @@ function go(target) {
 function drawShield() {
   const { shield, connecting, busy } = state;
   let text = 'Not connected';
-  if (connecting) text = 'Waiting for the shield…';
+  if (connecting) text = 'Waiting for the adapter…';
   else if (shield) text = `Firmware ${shield.info.firmware}${shield.info.model === 'Not set' ? '' : `, ${shield.info.model}`}`;
   shieldSlot.replaceChildren(h('span', { class: `dot ${shield ? 'on' : connecting ? 'wait' : ''}` }),
-    h('div', {}, h('strong', {}, 'Shield'), h('span', { role: 'status' }, text)),
+    h('div', {}, h('strong', {}, 'Adapter'), h('span', { role: 'status' }, text)),
     shield ? h('button', { type: 'button', class: 'plain', disabled: Boolean(busy), onclick: disconnect }, 'Disconnect')
       : h('button', { type: 'button', class: 'main', disabled: connecting || !navigator.serial, onclick: () => attempt(connect) }, 'Connect'));
 }
@@ -60,7 +60,7 @@ function update() {
   drawFile();
   for (const button of screen.querySelectorAll('[data-shield]')) {
     button.disabled = !state.shield || Boolean(state.busy);
-    button.title = state.shield ? '' : 'Connect the shield first';
+    button.title = state.shield ? '' : 'Connect the adapter first';
   }
 }
 

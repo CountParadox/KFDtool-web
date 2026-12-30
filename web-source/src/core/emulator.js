@@ -6,7 +6,7 @@ import { CancelledError } from './adapter.js';
 import { hex } from './bytes.js';
 import * as kmm from './kmm.js';
 
-const KEY_SIGNATURE = 0x00; // a key signature reaches the shield as a zero byte
+const KEY_SIGNATURE = 0x00; // a key signature reaches the adapter as a zero byte
 const INVALID_MESSAGE_ID = 0x03;
 
 /**
@@ -26,7 +26,7 @@ export async function runEmulator(adapter, { signal, onKey, log = () => {}, time
       await serve(wire, onKey, log, signal);
     } catch (error) {
       if (error instanceof CancelledError) return;
-      if (error.name !== 'TimeoutError' || error.message === "The shield didn't answer") throw error;
+      if (error.name !== 'TimeoutError' || error.message === "The adapter didn't answer") throw error;
       log(`Session ended early: ${error.message}`);
     }
   }
