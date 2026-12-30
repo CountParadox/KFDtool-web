@@ -1,43 +1,40 @@
-# KFDtool Web
+# KFDtool in the browser
 
-An unofficial browser version of KFDtool. It loads P25 keys through a KFD adapter using
-Web Serial, with nothing to install. It is plain HTML, CSS and JavaScript with no
-dependencies and no build step.
+An unofficial browser version of KFDtool, for loading P25 keys through a KFDshield with
+KFD-AVR firmware. It is live at <https://countparadox.github.io/KFDtool-web/>.
 
-**It has been tested against a simulated radio, not yet against real hardware.** Try it with
-throwaway keys on a radio you can afford to have erased.
+**It has not been tested on a real adapter or radio.** Try it with throwaway keys on a
+radio you can afford to have erased.
 
-## What it does
-
-- Load keys, clear or encrypted with an AES-256 KEK
-- View and erase the keys in a radio
-- Create, open, edit and save the desktop app's encrypted key containers (`.ekc`)
-- Adapter information and self-test
-
-It does not do DLI (IP) keyloading, adapter firmware updates, KMF/RSI settings, keyset
-changeover, radio emulation or DKF export. Use the desktop app for those.
+The site is one file, `index.html`. It is built from `web-source/` in the repository, whose
+README lists what it covers, how it was tested, and where it differs from the Windows app.
 
 ## Requirements
 
-Chrome or Edge on a computer, and an adapter that already has KFDtool firmware.
+Chrome or Edge on a computer, and an adapter that already has KFD-AVR firmware. The
+original KFD100 adapter is not supported.
 
 ## Security
 
 Keys are handled only in the browser tab. A content security policy stops the page from
-making network requests, and nothing is stored unless you save a container. As with any
-website, you are trusting whoever hosts it. To avoid that, host this folder yourself.
+making network requests, and keys are only written to the key file you save. As with any
+website, you are trusting whoever hosts it. To avoid that, save `index.html` and open it
+from your own disk.
+
+`sw.js` only removes the offline copy that an earlier version of this site kept.
 
 ## Development
 
-From the repository root, on Windows:
+`web/index.html` is `dist/KFDtool in the browser.html` from building `web-source/`. Its
+security policy holds hashes of its script and style, so don't edit it by hand.
 
-1. Build `sw/control/KFDtool.sln` in Release mode.
+`web-test/` compares the code with results from the Windows app and clicks through the page:
+
+1. Build `sw/control/KFDtool.sln` in Release mode, on Windows.
 2. Run `powershell -ExecutionPolicy Bypass -File web-test/serve.ps1`.
-3. Open <http://localhost:8123/web/?demo> for the page with a simulated radio, or
-   <http://localhost:8123/web-test/> for the tests.
+3. Open <http://localhost:8123/web-test/>.
 
-The tests compare messages, validation and containers with results from the desktop code.
-`web-test/make-vectors.ps1` regenerates those results.
+`web-test/make-vectors.ps1` regenerates the Windows app's results.
 
 To publish, push the contents of `web/` to the `gh-pages` branch:
 
