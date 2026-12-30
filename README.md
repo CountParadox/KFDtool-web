@@ -1,7 +1,7 @@
 # KFDtool in the browser
 
 An unofficial browser version of KFDtool, for loading P25 keys through a KFDshield with
-KFD-AVR firmware. It is live at <https://countparadox.github.io/KFDtool-web/>.
+KFD-AVR firmware or an original KFD100. It is live at <https://countparadox.github.io/KFDtool-web/>.
 
 **It has not been tested on a real adapter or radio.** Try it with throwaway keys on a
 radio you can afford to have erased.
@@ -12,8 +12,8 @@ README lists what it covers, how it was tested, and where it differs from the Wi
 ## Requirements
 
 Chrome or Edge on a computer, and an adapter built on an Arduino Uno, Nano, Mega 2560,
-Leonardo or Micro. The page can put the KFD-AVR firmware on it. The original KFD100
-adapter is not supported.
+Leonardo or Micro, or an original KFD100. The page can put the KFD-AVR firmware on an
+Arduino. It doesn't update a KFD100's firmware.
 
 ## Security
 
